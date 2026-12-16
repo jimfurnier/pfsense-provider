@@ -7,6 +7,7 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -202,8 +203,12 @@ func (r *InterfaceResource) ValidateConfig(ctx context.Context, req resource.Val
 		ipv6Type = data.IPv6Type.ValueString()
 	}
 
+	// Unknown values are validated again once Terraform knows them.
+	ipv4TypeKnown := !data.IPv4Type.IsUnknown()
+	ipv6TypeKnown := !data.IPv6Type.IsUnknown()
+
 	// When ipv4_type is staticv4, ipv4_address and ipv4_subnet are required.
-	if ipv4Type == "staticv4" {
+	if ipv4TypeKnown && ipv4Type == "staticv4" {
 		if data.IPAddr.IsNull() {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("ipv4_address"),
@@ -222,8 +227,8 @@ func (r *InterfaceResource) ValidateConfig(ctx context.Context, req resource.Val
 	}
 
 	// When ipv4_type is NOT staticv4, reject address/subnet/gateway fields.
-	if ipv4Type != "staticv4" {
-		if !data.IPAddr.IsNull() {
+	if ipv4TypeKnown && ipv4Type != "staticv4" {
+		if isKnownAndSet(data.IPAddr) {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("ipv4_address"),
 				"Attribute not applicable",
@@ -231,7 +236,7 @@ func (r *InterfaceResource) ValidateConfig(ctx context.Context, req resource.Val
 			)
 		}
 
-		if !data.Subnet.IsNull() {
+		if isKnownAndSet(data.Subnet) {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("ipv4_subnet"),
 				"Attribute not applicable",
@@ -239,7 +244,7 @@ func (r *InterfaceResource) ValidateConfig(ctx context.Context, req resource.Val
 			)
 		}
 
-		if !data.Gateway.IsNull() {
+		if isKnownAndSet(data.Gateway) {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("ipv4_gateway"),
 				"Attribute not applicable",
@@ -249,7 +254,7 @@ func (r *InterfaceResource) ValidateConfig(ctx context.Context, req resource.Val
 	}
 
 	// When ipv6_type is staticv6, ipv6_address and ipv6_subnet are required.
-	if ipv6Type == "staticv6" {
+	if ipv6TypeKnown && ipv6Type == "staticv6" {
 		if data.IPAddrV6.IsNull() {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("ipv6_address"),
@@ -268,8 +273,8 @@ func (r *InterfaceResource) ValidateConfig(ctx context.Context, req resource.Val
 	}
 
 	// When ipv6_type is NOT staticv6, reject address/subnet/gateway fields.
-	if ipv6Type != "staticv6" {
-		if !data.IPAddrV6.IsNull() {
+	if ipv6TypeKnown && ipv6Type != "staticv6" {
+		if isKnownAndSet(data.IPAddrV6) {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("ipv6_address"),
 				"Attribute not applicable",
@@ -277,7 +282,7 @@ func (r *InterfaceResource) ValidateConfig(ctx context.Context, req resource.Val
 			)
 		}
 
-		if !data.SubnetV6.IsNull() {
+		if isKnownAndSet(data.SubnetV6) {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("ipv6_subnet"),
 				"Attribute not applicable",
@@ -285,7 +290,7 @@ func (r *InterfaceResource) ValidateConfig(ctx context.Context, req resource.Val
 			)
 		}
 
-		if !data.GatewayV6.IsNull() {
+		if isKnownAndSet(data.GatewayV6) {
 			resp.Diagnostics.AddAttributeError(
 				path.Root("ipv6_gateway"),
 				"Attribute not applicable",
@@ -293,6 +298,11 @@ func (r *InterfaceResource) ValidateConfig(ctx context.Context, req resource.Val
 			)
 		}
 	}
+}
+
+// isKnownAndSet reports whether a configured value is present and known.
+func isKnownAndSet(value types.String) bool {
+	return !value.IsNull() && !value.IsUnknown()
 }
 
 func (r *InterfaceResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
@@ -386,6 +396,20 @@ func (r *InterfaceResource) Update(ctx context.Context, req resource.UpdateReque
 	// Ensure logical_name from state is used.
 	data.LogicalName = state.LogicalName
 
+	// apply only affects this provider, so a change to it alone needs no pfSense update.
+	settingsUnchanged, diags := interfaceSettingsEqual(ctx, data.InterfaceModel, state.InterfaceModel)
+	resp.Diagnostics.Append(diags...)
+
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if settingsUnchanged {
+		resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+
+		return
+	}
+
 	var ifaceReq pfsense.Interface
 	resp.Diagnostics.Append(data.Value(ctx, &ifaceReq)...)
 
@@ -410,6 +434,20 @@ func (r *InterfaceResource) Update(ctx context.Context, req resource.UpdateReque
 		err = r.client.ApplyInterfaceChanges(ctx, iface.LogicalName)
 		addWarning(&resp.Diagnostics, "Error applying interface changes", err)
 	}
+}
+
+// interfaceSettingsEqual reports whether two models describe the same pfSense interface settings.
+func interfaceSettingsEqual(ctx context.Context, planned, current InterfaceModel) (bool, diag.Diagnostics) {
+	plannedValue, diags := types.ObjectValueFrom(ctx, InterfaceModel{}.AttrTypes(), planned)
+
+	currentValue, currentDiags := types.ObjectValueFrom(ctx, InterfaceModel{}.AttrTypes(), current)
+	diags.Append(currentDiags...)
+
+	if diags.HasError() {
+		return false, diags
+	}
+
+	return plannedValue.Equal(currentValue), diags
 }
 
 func (r *InterfaceResource) Delete(ctx context.Context, req resource.DeleteRequest, resp *resource.DeleteResponse) {
