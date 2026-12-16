@@ -1,10 +1,15 @@
 package provider_test
 
-// Unit tests for pfsense_interface configuration validation and no-op updates.
-// They run without a pfSense connection.
+// Unit tests for pfsense_interface configuration validation and apply-only updates.
+// They run without a real pfSense connection.
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
@@ -15,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/marshallford/terraform-provider-pfsense/internal/provider"
+	"github.com/marshallford/terraform-provider-pfsense/pkg/pfsense"
 )
 
 func interfaceResourceSchema(t *testing.T) schema.Schema {
@@ -222,6 +228,101 @@ func TestInterfaceResourceUpdate_ApplyOnlyChangeSkipsPfSense(t *testing.T) {
 
 	if apply.ValueBool() {
 		t.Fatalf("expected apply to be false in state, got %v", apply)
+	}
+
+	if !resp.State.Raw.Equal(plan) {
+		t.Fatalf("expected state to match the plan, got %v", resp.State.Raw)
+	}
+}
+
+// fakePfSense serves just enough of the pfSense web UI for the client to log in and run PHP commands.
+// It records every PHP command it receives.
+func fakePfSense(t *testing.T) (*pfsense.Client, *[]string) {
+	t.Helper()
+
+	var (
+		mu       sync.Mutex
+		commands []string
+	)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/diag_command.php" {
+			if err := r.ParseForm(); err != nil {
+				t.Errorf("unable to parse form: %v", err)
+			}
+
+			mu.Lock()
+			commands = append(commands, r.PostForm.Get("txtPHPCommand"))
+			mu.Unlock()
+		}
+
+		_, _ = w.Write([]byte(`<html><head><script>var csrfMagicName = "__csrf_magic"; var csrfMagicToken = "token";</script></head>` +
+			`<body><pre>0</pre></body></html>`))
+	}))
+	t.Cleanup(server.Close)
+
+	serverURL, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatalf("unable to parse server URL: %v", err)
+	}
+
+	client, err := pfsense.NewClient(context.Background(), &pfsense.Options{URL: serverURL, Password: "password"})
+	if err != nil {
+		t.Fatalf("unable to create client: %v", err)
+	}
+
+	return client, &commands
+}
+
+func TestInterfaceResourceUpdate_EnablingApplyAppliesPendingChanges(t *testing.T) {
+	s := interfaceResourceSchema(t)
+	values := map[string]tftypes.Value{
+		"logical_name":  knownString("opt1"),
+		"port":          knownString("ix1.30"),
+		"description":   knownString("Droids"),
+		"enabled":       tftypes.NewValue(tftypes.Bool, true),
+		"ipv4_type":     knownString("staticv4"),
+		"ipv4_address":  knownString("192.0.2.1"),
+		"ipv4_subnet":   knownString("24"),
+		"ipv6_type":     knownString("none"),
+		"block_private": tftypes.NewValue(tftypes.Bool, false),
+		"block_bogons":  tftypes.NewValue(tftypes.Bool, false),
+		"apply":         tftypes.NewValue(tftypes.Bool, false),
+	}
+	state := interfaceResourceValue(t, s, values)
+
+	values["apply"] = tftypes.NewValue(tftypes.Bool, true)
+	plan := interfaceResourceValue(t, s, values)
+
+	client, commands := fakePfSense(t)
+
+	r, ok := provider.NewInterfaceResource().(resource.ResourceWithConfigure)
+	if !ok {
+		t.Fatal("expected the interface resource to accept configuration")
+	}
+
+	r.Configure(context.Background(), resource.ConfigureRequest{ProviderData: client}, &resource.ConfigureResponse{})
+
+	req := resource.UpdateRequest{
+		Plan:  tfsdk.Plan{Schema: s, Raw: plan},
+		State: tfsdk.State{Schema: s, Raw: state},
+	}
+	resp := &resource.UpdateResponse{
+		State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)},
+	}
+
+	r.Update(context.Background(), req, resp)
+
+	if resp.Diagnostics.HasError() || resp.Diagnostics.WarningsCount() > 0 {
+		t.Fatalf("expected no diagnostics, got %v", resp.Diagnostics)
+	}
+
+	if len(*commands) != 1 {
+		t.Fatalf("expected exactly one PHP command (the apply), got %d: %q", len(*commands), *commands)
+	}
+
+	if !strings.Contains((*commands)[0], "interface_configure('opt1')") {
+		t.Fatalf("expected the interface to be applied, got %q", (*commands)[0])
 	}
 
 	if !resp.State.Raw.Equal(plan) {

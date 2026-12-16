@@ -396,7 +396,8 @@ func (r *InterfaceResource) Update(ctx context.Context, req resource.UpdateReque
 	// Ensure logical_name from state is used.
 	data.LogicalName = state.LogicalName
 
-	// apply only affects this provider, so a change to it alone needs no pfSense update.
+	// A change to apply alone needs no pfSense config update. Turning apply on still pushes
+	// any config that was previously written without being applied.
 	settingsUnchanged, diags := interfaceSettingsEqual(ctx, data.InterfaceModel, state.InterfaceModel)
 	resp.Diagnostics.Append(diags...)
 
@@ -406,6 +407,11 @@ func (r *InterfaceResource) Update(ctx context.Context, req resource.UpdateReque
 
 	if settingsUnchanged {
 		resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+
+		if data.Apply.ValueBool() && !state.Apply.ValueBool() {
+			err := r.client.ApplyInterfaceChanges(ctx, data.LogicalName.ValueString())
+			addWarning(&resp.Diagnostics, "Error applying interface changes", err)
+		}
 
 		return
 	}

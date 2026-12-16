@@ -73,10 +73,11 @@ func (r *LaggResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 				Optional:    true,
 			},
 			"apply": schema.BoolAttribute{
-				Description: "Run interface_lagg_configure immediately after writing. FALSE by default: config-plane only, so a remote change can never cut the management link by surprise.",
-				Optional:    true,
-				Computed:    true,
-				Default:     booldefault.StaticBool(false),
+				Description:         applyDescription,
+				MarkdownDescription: applyMarkdownDescription,
+				Optional:            true,
+				Computed:            true,
+				Default:             booldefault.StaticBool(defaultApply),
 			},
 		},
 	}
@@ -197,5 +198,5 @@ func (r *LaggResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 
 func (r *LaggResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("name"), req, resp)
-	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("apply"), types.BoolValue(false))...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("apply"), types.BoolValue(defaultApply))...)
 }
