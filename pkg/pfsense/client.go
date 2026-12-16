@@ -76,6 +76,7 @@ type mutexes struct {
 	RouteApply                 sync.Mutex
 	SystemGeneral              sync.RWMutex
 	SystemGeneralApply         sync.Mutex
+	SystemRouting              sync.RWMutex
 	AdvancedAdmin              sync.RWMutex
 	AdvancedAdminApply         sync.Mutex
 	AdvancedFirewall           sync.RWMutex
