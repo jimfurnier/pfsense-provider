@@ -95,6 +95,10 @@ func (d *FirewallNATOutboundRuleDataSource) Schema(_ context.Context, _ datasour
 				Description: FirewallNATOutboundRuleModel{}.descriptions()["static_nat_port"].Description,
 				Computed:    true,
 			},
+			"endpoint_independent_mapping": schema.BoolAttribute{
+				Description: FirewallNATOutboundRuleModel{}.descriptions()["endpoint_independent_mapping"].Description,
+				Computed:    true,
+			},
 			"no_sync": schema.BoolAttribute{
 				Description: FirewallNATOutboundRuleModel{}.descriptions()["no_sync"].Description,
 				Computed:    true,

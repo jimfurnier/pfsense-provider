@@ -3,12 +3,12 @@
 page_title: "pfsense_firewall_nat_outbound_rules Data Source - terraform-provider-pfsense"
 subcategory: ""
 description: |-
-  Firewall NAT Outbound rules data source. Returns the outbound NAT mode and all outbound NAT rules.
+  Retrieves all NAT outbound https://docs.netgate.com/pfsense/en/latest/nat/outbound.html rules and the outbound NAT mode.
 ---
 
 # pfsense_firewall_nat_outbound_rules (Data Source)
 
-Firewall NAT Outbound rules data source. Returns the outbound NAT mode and all outbound NAT rules.
+Retrieves all [NAT outbound](https://docs.netgate.com/pfsense/en/latest/nat/outbound.html) rules and the outbound NAT mode.
 
 ## Example Usage
 
@@ -29,29 +29,31 @@ output "nat_outbound_rule_count" {
 
 ### Read-Only
 
-- `mode` (String) Outbound NAT mode. One of: `automatic`, `hybrid`, `advanced`, `disabled`.
-- `rules` (List of Object) List of outbound NAT rules. (see [below for nested schema](#nestedatt--rules))
+- `mode` (String) Outbound NAT mode. Values: 'automatic', 'hybrid', 'advanced', 'disabled'.
+- `rules` (Attributes List) List of NAT outbound rules. (see [below for nested schema](#nestedatt--rules))
 
+<a id="nestedatt--rules"></a>
 ### Nested Schema for `rules`
 
 Read-Only:
 
-- `description` (String)
-- `destination_address` (String)
-- `destination_not` (Boolean)
-- `destination_port` (String)
-- `disabled` (Boolean)
-- `interface` (String)
-- `nat_port` (String)
-- `no_nat` (Boolean)
-- `no_sync` (Boolean)
-- `pool_options` (String)
-- `protocol` (String)
-- `source_address` (String)
-- `source_hash_key` (String)
-- `source_not` (Boolean)
-- `source_port` (String)
-- `static_nat_port` (Boolean)
-- `target` (String)
-- `target_ip` (String)
-- `target_ip_subnet` (String)
+- `description` (String) Description of the rule. Together with interface and source_address it identifies the rule.
+- `destination_address` (String) Destination network. Can be 'any', a CIDR network, an alias, or a special pfSense interface address. Defaults to 'any'.
+- `destination_not` (Boolean) Invert the destination address match.
+- `destination_port` (String) Destination port or port range. Only applicable for TCP, UDP, or TCP/UDP protocols.
+- `disabled` (Boolean) Disable this outbound NAT rule.
+- `endpoint_independent_mapping` (Boolean) Use endpoint-independent mapping (EIM) for translated connections.
+- `interface` (String) Network interface this outbound NAT rule applies to (e.g. 'wan', 'lan', 'opt1').
+- `nat_port` (String) Translation port. If empty, the original port is preserved.
+- `no_nat` (Boolean) Disable NAT for matching traffic (exclusion rule).
+- `no_sync` (Boolean) Do not synchronize this rule to HA peer.
+- `pool_options` (String) Pool options for translation address. Options: '', 'round-robin', 'round-robin sticky-address', 'random', 'random sticky-address', 'source-hash', 'bitmask'.
+- `protocol` (String) Protocol. Options: '', 'tcp', 'udp', 'tcp/udp', 'icmp', 'esp', 'ah', 'gre', 'ipv6', 'igmp', 'pim', 'ospf'. Empty string matches any protocol.
+- `source_address` (String) Source network. Can be 'any', a CIDR network (e.g. '192.168.1.0/24'), an alias, or a special pfSense interface address. Defaults to 'any'.
+- `source_hash_key` (String) Source hash key (hex string) used when pool_options is 'source-hash'.
+- `source_not` (Boolean) Invert the source address match.
+- `source_port` (String) Source port or port range. Only applicable for TCP, UDP, or TCP/UDP protocols.
+- `static_nat_port` (Boolean) Do not randomize the source port for outgoing connections (static port).
+- `target` (String) Translation address type. Empty string means interface address, '(self)' for self, 'other-subnet' for other subnet, or a specific IP address.
+- `target_ip` (String) Translation IP address when target is a specific IP or 'other-subnet'.
+- `target_ip_subnet` (String) Translation subnet bits when target is 'other-subnet' (e.g. '24').

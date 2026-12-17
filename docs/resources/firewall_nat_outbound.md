@@ -51,7 +51,7 @@ resource "pfsense_firewall_nat_outbound" "vpn_no_nat" {
 
 ### Required
 
-- `description` (String) Description used as the unique identifier for this NAT outbound rule.
+- `description` (String) Description of the rule. Together with interface and source_address it identifies the rule.
 - `interface` (String) Network interface this outbound NAT rule applies to (e.g. 'wan', 'lan', 'opt1').
 
 ### Optional
@@ -60,11 +60,12 @@ resource "pfsense_firewall_nat_outbound" "vpn_no_nat" {
 - `destination_not` (Boolean) Invert the destination address match.
 - `destination_port` (String) Destination port or port range. Only applicable for TCP, UDP, or TCP/UDP protocols.
 - `disabled` (Boolean) Disable this outbound NAT rule.
+- `endpoint_independent_mapping` (Boolean) Use endpoint-independent mapping (EIM) for translated connections.
 - `nat_port` (String) Translation port. If empty, the original port is preserved.
 - `no_nat` (Boolean) Disable NAT for matching traffic (exclusion rule).
 - `no_sync` (Boolean) Do not synchronize this rule to HA peer.
-- `pool_options` (String) Pool options for translation address. Options: `''`, `'round-robin'`, `'round-robin sticky-address'`, `'random'`, `'random sticky-address'`, `'source-hash'`, `'bitmask'`.
-- `protocol` (String) Protocol. Options: `''`, `'tcp'`, `'udp'`, `'tcp/udp'`, `'icmp'`, `'esp'`, `'ah'`, `'gre'`, `'ipv6'`, `'igmp'`, `'pim'`, `'ospf'`. Empty string matches any protocol.
+- `pool_options` (String) Pool options for translation address. Options: ``, `round-robin`, `round-robin sticky-address`, `random`, `random sticky-address`, `source-hash`, `bitmask`.
+- `protocol` (String) Protocol. Options: ``, `tcp`, `udp`, `tcp/udp`, `icmp`, `esp`, `ah`, `gre`, `ipv6`, `igmp`, `pim`, `ospf`. Empty string matches any protocol.
 - `source_address` (String) Source network. Can be 'any', a CIDR network (e.g. '192.168.1.0/24'), an alias, or a special pfSense interface address. Defaults to 'any'.
 - `source_hash_key` (String) Source hash key (hex string) used when pool_options is 'source-hash'.
 - `source_not` (Boolean) Invert the source address match.
@@ -74,14 +75,11 @@ resource "pfsense_firewall_nat_outbound" "vpn_no_nat" {
 - `target_ip` (String) Translation IP address when target is a specific IP or 'other-subnet'.
 - `target_ip_subnet` (String) Translation subnet bits when target is 'other-subnet' (e.g. '24').
 
-### Read-Only
-
-- `id` (String) Rule index (position) in the outbound NAT rule list.
-
 ## Import
 
-Import is supported using the rule index (position):
+Import is supported using the following syntax:
 
 ```shell
-terraform import pfsense_firewall_nat_outbound.example 0
+# import ID is "interface,description,source"; the description may contain commas
+terraform import pfsense_firewall_nat_outbound.example "wan,LAN to WAN outbound NAT,192.168.1.0/24"
 ```

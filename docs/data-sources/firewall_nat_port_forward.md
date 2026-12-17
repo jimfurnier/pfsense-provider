@@ -3,12 +3,12 @@
 page_title: "pfsense_firewall_nat_port_forward Data Source - terraform-provider-pfsense"
 subcategory: ""
 description: |-
-  Retrieves a single Firewall NAT Port Forward https://docs.netgate.com/pfsense/en/latest/nat/port-forwards.html by its description. Port forward rules redirect traffic from a given external port or range to a specified internal IP and port.
+  Retrieves a single NAT port forward https://docs.netgate.com/pfsense/en/latest/nat/port-forwards.html rule by its description.
 ---
 
 # pfsense_firewall_nat_port_forward (Data Source)
 
-Retrieves a single [Firewall NAT Port Forward](https://docs.netgate.com/pfsense/en/latest/nat/port-forwards.html) by its description. Port forward rules redirect traffic from a given external port or range to a specified internal IP and port.
+Retrieves a single [NAT port forward](https://docs.netgate.com/pfsense/en/latest/nat/port-forwards.html) rule by its description.
 
 ## Example Usage
 
@@ -27,18 +27,18 @@ data "pfsense_firewall_nat_port_forward" "example" {
 
 ### Read-Only
 
-- `associated_rule_id` (String) Associated filter rule behavior. 'pass' creates an associated firewall rule automatically. Empty string means no associated rule.
-- `destination_address` (String) Destination address.
+- `associated_rule_id` (String) Associated filter rule behavior. 'pass' passes matching traffic without a separate filter rule. Empty string means no associated rule (manual rule creation required). A value starting with 'nat_' links an existing filter rule created by the webConfigurator: updates copy the interface, IP version, protocol, source, target, local port, and disabled state onto that rule, and deleting the port forward deletes it. When unset, the current value is kept.
+- `destination_address` (String) Destination address. Can be 'any', a single IP, a CIDR network, an alias, or a special pfSense interface address (e.g. 'wanip').
 - `destination_not` (Boolean) Invert the destination address match.
-- `destination_port` (String) Destination port or port range.
+- `destination_port` (String) Destination port or port range. The external port that triggers this NAT rule.
 - `disabled` (Boolean) Disable this NAT port forward rule.
-- `interface` (String) Network interface this NAT rule applies to.
-- `ipprotocol` (String) IP address family.
-- `local_port` (String) Redirect target port.
-- `nat_reflection` (String) NAT reflection mode.
-- `no_rdr` (Boolean) Disable redirection (NOT mode).
-- `protocol` (String) Protocol.
-- `source_address` (String) Source address.
+- `interface` (String) Network interface this NAT rule applies to (e.g. 'wan', 'lan', 'opt1').
+- `ipprotocol` (String) IP address family. Options: 'inet', 'inet6', 'inet46'.
+- `local_port` (String) Redirect target port. The internal port to forward traffic to. If empty, the destination port is used.
+- `nat_reflection` (String) NAT reflection mode. Options: '', 'enable', 'disable', 'purenat'. Empty string means system default.
+- `no_rdr` (Boolean) Disable redirection (NOT mode). When enabled, the rule acts as a negation — matching traffic is NOT redirected.
+- `protocol` (String) Protocol. Options: 'tcp', 'udp', 'tcp/udp', 'icmp', 'esp', 'ah', 'gre', 'ipv6', 'igmp', 'pim', 'ospf'.
+- `source_address` (String) Source address. Can be 'any', a single IP, a CIDR network, an alias, or a special pfSense interface address. Defaults to 'any'.
 - `source_not` (Boolean) Invert the source address match.
-- `source_port` (String) Source port or port range.
-- `target` (String) Redirect target IP address.
+- `source_port` (String) Source port or port range (e.g. '80' or '8000-9000'). Only applicable for TCP, UDP, or TCP/UDP protocols.
+- `target` (String) Redirect target IP address. The internal IP address to forward traffic to.

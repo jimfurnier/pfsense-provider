@@ -106,6 +106,22 @@ func (d *FirewallRuleDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 				Description: FirewallRuleModel{}.descriptions()["quick"].Description,
 				Computed:    true,
 			},
+			"gateway": schema.StringAttribute{
+				Description: FirewallRuleModel{}.descriptions()["gateway"].Description,
+				Computed:    true,
+			},
+			"schedule": schema.StringAttribute{
+				Description: FirewallRuleModel{}.descriptions()["schedule"].Description,
+				Computed:    true,
+			},
+			"pflow": schema.StringAttribute{
+				Description: FirewallRuleModel{}.descriptions()["pflow"].Description,
+				Computed:    true,
+			},
+			"state_policy": schema.StringAttribute{
+				Description: FirewallRuleModel{}.descriptions()["state_policy"].Description,
+				Computed:    true,
+			},
 		},
 	}
 }

@@ -1,6 +1,9 @@
 package pfsense
 
 import (
+	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
 )
 
@@ -234,5 +237,147 @@ func TestNATOutboundRule_SetBooleans(t *testing.T) {
 				t.Errorf("Set%s(false) got true", bs.name)
 			}
 		})
+	}
+}
+
+func TestParseNATOutboundRuleKey(t *testing.T) {
+	tests := []struct {
+		name    string
+		id      string
+		want    NATOutboundRuleKey
+		wantErr bool
+	}{
+		{"simple", "wan,Auto created rule - LAN to WAN,192.168.5.0/24", NATOutboundRuleKey{"wan", "Auto created rule - LAN to WAN", "192.168.5.0/24"}, false},
+		{"ipv6 source", "wan,Auto created rule - localhost to WAN,::1/128", NATOutboundRuleKey{"wan", "Auto created rule - localhost to WAN", "::1/128"}, false},
+		{"comma in description", "opt1,Cameras, outbound,192.168.30.0/24", NATOutboundRuleKey{"opt1", "Cameras, outbound", "192.168.30.0/24"}, false},
+		{"missing source", "wan,description", NATOutboundRuleKey{}, true},
+		{"no commas", "wan", NATOutboundRuleKey{}, true},
+		{"empty description", "wan,,192.168.5.0/24", NATOutboundRuleKey{}, true},
+		{"empty source", "wan,description,", NATOutboundRuleKey{}, true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ParseNATOutboundRuleKey(tt.id)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("ParseNATOutboundRuleKey(%q) error = %v, wantErr %v", tt.id, err, tt.wantErr)
+			}
+
+			if got != tt.want {
+				t.Errorf("ParseNATOutboundRuleKey(%q) = %+v, want %+v", tt.id, got, tt.want)
+			}
+
+			if !tt.wantErr && got.String() != tt.id {
+				t.Errorf("String() = %q, want %q", got.String(), tt.id)
+			}
+		})
+	}
+}
+
+func TestNATOutboundRules_GetByKeyWithDuplicateDescriptions(t *testing.T) {
+	rules := NATOutboundRules{
+		{Interface: "wan", Description: "Auto created rule - localhost to WAN", SourceAddress: "127.0.0.0/8", controlID: 3},
+		{Interface: "opt1", Description: "Auto created rule - localhost to WAN", SourceAddress: "::1/128", controlID: 5},
+		{Interface: "wan", Description: "Auto created rule - localhost to WAN", SourceAddress: "::1/128", controlID: 7},
+	}
+
+	id, err := rules.GetControlIDByKey(NATOutboundRuleKey{"wan", "Auto created rule - localhost to WAN", "::1/128"})
+	if err != nil {
+		t.Fatalf("GetControlIDByKey() error = %v", err)
+	}
+
+	if *id != 7 {
+		t.Errorf("controlID = %d, want 7", *id)
+	}
+
+	if _, err := rules.GetByKey(NATOutboundRuleKey{"lan", "Auto created rule - localhost to WAN", "::1/128"}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("GetByKey() for missing key error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestParseNATOutboundRuleResponse_PresentEmptyFlags(t *testing.T) {
+	resp := natOutboundRuleResponse{
+		Interface:     "wan",
+		Source:        map[string]any{"network": "192.168.5.56/32"},
+		Destination:   map[string]any{"any": ""},
+		Target:        "wanip",
+		SourcePort:    "",
+		StaticNATPort: json.RawMessage(`""`),
+		EIMNAT:        json.RawMessage(`""`),
+		Description:   "Xbox shared remote play",
+	}
+
+	r, err := parseNATOutboundRuleResponse(resp)
+	if err != nil {
+		t.Fatalf("parseNATOutboundRuleResponse() error = %v", err)
+	}
+
+	if !r.StaticNATPort || !r.EIMNAT {
+		t.Errorf("StaticNATPort = %v, EIMNAT = %v, want both true for present-empty keys", r.StaticNATPort, r.EIMNAT)
+	}
+
+	if r.Disabled || r.NoNAT || r.NoSync {
+		t.Errorf("absent flags parsed as set: Disabled = %v, NoNAT = %v, NoSync = %v", r.Disabled, r.NoNAT, r.NoSync)
+	}
+
+	if r.SourceAddress != "192.168.5.56/32" || r.Target != "wanip" || r.Protocol != "" {
+		t.Errorf("unexpected rule %+v", r)
+	}
+}
+
+func TestNATOutboundRuleUpdatePHP_PreservesExistingEntry(t *testing.T) {
+	req := NATOutboundRule{
+		Interface:     "wan",
+		SourceAddress: "192.168.5.56/32",
+		DestAddress:   "any",
+		Target:        "wanip",
+		StaticNATPort: true,
+		EIMNAT:        true,
+		Description:   "Xbox shared remote play",
+	}
+
+	php := natOutboundRuleUpdatePHP(req, 1, testSpecialNetworks())
+
+	for _, want := range []string{
+		"$rule = config_get_path('nat/outbound/rule/1', array());",
+		"$rule['source']['network'] = '192.168.5.56/32';",
+		"$rule['target'] = 'wanip';",
+		"$rule['staticnatport'] = '';",
+		"$rule['eimnat'] = '';",
+		"unset($rule['protocol']);",
+		"unset($rule['disabled']);",
+		"config_set_path('nat/outbound/rule/1', $rule);",
+	} {
+		if !strings.Contains(php, want) {
+			t.Errorf("update PHP missing %q:\n%s", want, php)
+		}
+	}
+
+	if strings.Contains(php, "$rule = array();") {
+		t.Errorf("update PHP must start from the existing entry:\n%s", php)
+	}
+}
+
+func TestNATOutboundRuleCreatePHP_ClearsFalseFlags(t *testing.T) {
+	php := natOutboundRuleCreatePHP(NATOutboundRule{
+		Interface:     "wan",
+		Protocol:      "udp",
+		SourceAddress: "lan",
+		DestAddress:   "any",
+		DestPort:      "500",
+		Description:   "ISAKMP",
+	}, testSpecialNetworks())
+
+	for _, want := range []string{
+		"$rule = array();",
+		"$rule['protocol'] = 'udp';",
+		"$rule['source']['network'] = 'lan';",
+		"$rule['dstport'] = '500';",
+		"unset($rule['eimnat']);",
+		"config_set_path('nat/outbound/rule/', $rule);",
+	} {
+		if !strings.Contains(php, want) {
+			t.Errorf("create PHP missing %q:\n%s", want, php)
+		}
 	}
 }

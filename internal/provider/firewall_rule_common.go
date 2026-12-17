@@ -29,6 +29,10 @@ type FirewallRuleModel struct {
 	Floating      types.Bool   `tfsdk:"floating"`
 	Direction     types.String `tfsdk:"direction"`
 	Quick         types.Bool   `tfsdk:"quick"`
+	Gateway       types.String `tfsdk:"gateway"`
+	Schedule      types.String `tfsdk:"schedule"`
+	PFlow         types.String `tfsdk:"pflow"`
+	StatePolicy   types.String `tfsdk:"state_policy"`
 }
 
 func (FirewallRuleModel) descriptions() map[string]attrDescription {
@@ -87,6 +91,18 @@ func (FirewallRuleModel) descriptions() map[string]attrDescription {
 		"quick": {
 			Description: "Quick-match flag for a floating rule.",
 		},
+		"gateway": {
+			Description: "Gateway or gateway group name for policy routing. Unset uses the default routing table.",
+		},
+		"schedule": {
+			Description: "Name of the firewall schedule during which the rule is active. Unset means always active.",
+		},
+		"pflow": {
+			Description: "pflow export setting (e.g. 'enabled'). Unset uses the system default.",
+		},
+		"state_policy": {
+			Description: "State policy for the rule. Unset uses the system default.",
+		},
 	}
 }
 
@@ -109,6 +125,10 @@ func (FirewallRuleModel) AttrTypes() map[string]attr.Type {
 		"floating":            types.BoolType,
 		"direction":           types.StringType,
 		"quick":               types.BoolType,
+		"gateway":             types.StringType,
+		"schedule":            types.StringType,
+		"pflow":               types.StringType,
+		"state_policy":        types.StringType,
 	}
 }
 
@@ -144,6 +164,10 @@ func (m *FirewallRuleModel) Set(_ context.Context, r pfsense.FirewallRule) diag.
 	m.Floating = types.BoolValue(r.Floating)
 	m.Direction = types.StringValue(r.Direction)
 	m.Quick = types.BoolValue(r.Quick)
+	m.Gateway = optionalStringValue(r.Gateway)
+	m.Schedule = optionalStringValue(r.Schedule)
+	m.PFlow = optionalStringValue(r.PFlow)
+	m.StatePolicy = optionalStringValue(r.StatePolicy)
 
 	return diags
 }
@@ -253,6 +277,11 @@ func (m FirewallRuleModel) Value(_ context.Context, r *pfsense.FirewallRule) dia
 	if !m.Direction.IsNull() {
 		r.SetDirection(m.Direction.ValueString())
 	}
+
+	r.SetGateway(m.Gateway.ValueString())
+	r.SetSchedule(m.Schedule.ValueString())
+	r.SetPFlow(m.PFlow.ValueString())
+	r.SetStatePolicy(m.StatePolicy.ValueString())
 
 	if !m.Tracker.IsNull() && !m.Tracker.IsUnknown() {
 		addPathError(

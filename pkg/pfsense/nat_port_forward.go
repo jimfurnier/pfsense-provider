@@ -2,24 +2,26 @@ package pfsense
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
 type natPortForwardResponse struct {
-	Interface        string `json:"interface"`
-	IPProtocol       string `json:"ipprotocol"`
-	Protocol         string `json:"protocol"`
-	Source           any    `json:"source"`
-	Destination      any    `json:"destination"`
-	Target           string `json:"target"`
-	LocalPort        string `json:"local-port"` //nolint:tagliatelle
-	Description      string `json:"descr"`
-	Disabled         string `json:"disabled"`
-	NoRDR            string `json:"nordr"`
-	NATReflection    string `json:"natreflection"`
-	AssociatedRuleID string `json:"associated-rule-id"` //nolint:tagliatelle
-	ControlID        int    `json:"controlID"`          //nolint:tagliatelle
+	Interface        string          `json:"interface"`
+	IPProtocol       string          `json:"ipprotocol"`
+	Protocol         string          `json:"protocol"`
+	Source           any             `json:"source"`
+	Destination      any             `json:"destination"`
+	Target           string          `json:"target"`
+	LocalPort        string          `json:"local-port"` //nolint:tagliatelle
+	Description      string          `json:"descr"`
+	Disabled         json.RawMessage `json:"disabled"`
+	NoRDR            json.RawMessage `json:"nordr"`
+	NATReflection    string          `json:"natreflection"`
+	AssociatedRuleID string          `json:"associated-rule-id"` //nolint:tagliatelle
+	ControlID        int             `json:"controlID"`          //nolint:tagliatelle
 }
 
 type NATPortForward struct {
@@ -174,16 +176,18 @@ func (r *NATPortForward) SetNATReflection(mode string) error {
 	return fmt.Errorf("%w, NAT reflection must be one of: %s (empty string for system default)", ErrClientValidation, strings.Join(r.NATReflectionModes(), ", "))
 }
 
-func (r *NATPortForward) SetAssociatedRuleID(id string) error {
-	for _, v := range r.AssociatedRuleIDOptions() {
-		if id == v {
-			r.AssociatedRuleID = id
+// NATPortForwardAssociatedRuleIDPattern matches the accepted associated rule
+// IDs: empty, "pass", or an existing linked filter rule ID ("nat_...").
+var NATPortForwardAssociatedRuleIDPattern = regexp.MustCompile(`^(|pass|nat_[0-9A-Za-z._]+)$`)
 
-			return nil
-		}
+func (r *NATPortForward) SetAssociatedRuleID(id string) error {
+	if !NATPortForwardAssociatedRuleIDPattern.MatchString(id) {
+		return fmt.Errorf("%w, associated rule ID must be 'pass', '' (none), or an existing 'nat_' rule ID", ErrClientValidation)
 	}
 
-	return fmt.Errorf("%w, associated rule ID must be one of: 'pass' (auto-create), '' (none)", ErrClientValidation)
+	r.AssociatedRuleID = id
+
+	return nil
 }
 
 type NATPortForwards []NATPortForward
@@ -245,8 +249,8 @@ func parseNATPortForwardResponse(resp natPortForwardResponse) (NATPortForward, e
 		return r, err
 	}
 
-	r.Disabled = resp.Disabled != ""
-	r.NoRDR = resp.NoRDR != ""
+	r.Disabled = rawIsPresent(resp.Disabled)
+	r.NoRDR = rawIsPresent(resp.NoRDR)
 	r.NATReflection = resp.NATReflection
 	r.AssociatedRuleID = resp.AssociatedRuleID
 	r.controlID = resp.ControlID
@@ -309,7 +313,7 @@ func (pf *Client) GetNATPortForward(ctx context.Context, description string) (*N
 }
 
 // natPortForwardPHPSource builds PHP code to set the source fields on $rule.
-func natPortForwardPHPSource(req NATPortForward) string {
+func natPortForwardPHPSource(req NATPortForward, special specialNetworks) string {
 	var b strings.Builder
 
 	if req.SourceNot {
@@ -321,7 +325,7 @@ func natPortForwardPHPSource(req NATPortForward) string {
 	} else if strings.Contains(req.SourceAddress, "/") {
 		parts := strings.SplitN(req.SourceAddress, "/", 2)
 		fmt.Fprintf(&b, "$rule['source']['address'] = '%s/%s';", phpEscape(parts[0]), phpEscape(parts[1]))
-	} else if isSpecialAddress(req.SourceAddress) {
+	} else if special.has(req.SourceAddress) {
 		fmt.Fprintf(&b, "$rule['source']['network'] = '%s';", phpEscape(req.SourceAddress))
 	} else {
 		fmt.Fprintf(&b, "$rule['source']['address'] = '%s';", phpEscape(req.SourceAddress))
@@ -335,7 +339,7 @@ func natPortForwardPHPSource(req NATPortForward) string {
 }
 
 // natPortForwardPHPDest builds PHP code to set the destination fields on $rule.
-func natPortForwardPHPDest(req NATPortForward) string {
+func natPortForwardPHPDest(req NATPortForward, special specialNetworks) string {
 	var b strings.Builder
 
 	if req.DestNot {
@@ -347,7 +351,7 @@ func natPortForwardPHPDest(req NATPortForward) string {
 	} else if strings.Contains(req.DestAddress, "/") {
 		parts := strings.SplitN(req.DestAddress, "/", 2)
 		fmt.Fprintf(&b, "$rule['destination']['address'] = '%s/%s';", phpEscape(parts[0]), phpEscape(parts[1]))
-	} else if isSpecialAddress(req.DestAddress) {
+	} else if special.has(req.DestAddress) {
 		fmt.Fprintf(&b, "$rule['destination']['network'] = '%s';", phpEscape(req.DestAddress))
 	} else {
 		fmt.Fprintf(&b, "$rule['destination']['address'] = '%s';", phpEscape(req.DestAddress))
@@ -360,45 +364,137 @@ func natPortForwardPHPDest(req NATPortForward) string {
 	return b.String()
 }
 
-func (pf *Client) CreateNATPortForward(ctx context.Context, req NATPortForward) (*NATPortForward, error) {
-	defer pf.write(&pf.mutexes.NATPortForward)()
+// natPortForwardPHPFields builds PHP that writes every managed field onto
+// $rule. Optional fields and flags that are empty or false are unset, so the
+// same code serves creates (from an empty array) and updates (from the existing
+// entry, keeping keys the provider does not manage, such as created/updated).
+func natPortForwardPHPFields(req NATPortForward, special specialNetworks) string {
+	var b strings.Builder
 
-	command := "require_once('filter.inc');" +
+	fmt.Fprintf(&b, "$rule['interface'] = '%s';", phpEscape(req.Interface))
+	fmt.Fprintf(&b, "$rule['ipprotocol'] = '%s';", phpEscape(req.IPProtocol))
+	fmt.Fprintf(&b, "$rule['protocol'] = '%s';", phpEscape(req.Protocol))
+	b.WriteString("$rule['source'] = array();")
+	b.WriteString(natPortForwardPHPSource(req, special))
+	b.WriteString("$rule['destination'] = array();")
+	b.WriteString(natPortForwardPHPDest(req, special))
+	fmt.Fprintf(&b, "$rule['target'] = '%s';", phpEscape(req.Target))
+	fmt.Fprintf(&b, "$rule['local-port'] = '%s';", phpEscape(req.LocalPort))
+	fmt.Fprintf(&b, "$rule['descr'] = '%s';", phpEscape(req.Description))
+
+	optional := []struct {
+		key   string
+		value string
+	}{
+		{"natreflection", req.NATReflection},
+		{"associated-rule-id", req.AssociatedRuleID},
+	}
+
+	for _, field := range optional {
+		if field.value != "" {
+			fmt.Fprintf(&b, "$rule['%s'] = '%s';", field.key, phpEscape(field.value))
+		} else {
+			fmt.Fprintf(&b, "unset($rule['%s']);", field.key)
+		}
+	}
+
+	flags := []struct {
+		key   string
+		value bool
+	}{
+		{"disabled", req.Disabled},
+		{"nordr", req.NoRDR},
+	}
+
+	for _, flag := range flags {
+		if flag.value {
+			fmt.Fprintf(&b, "$rule['%s'] = '';", flag.key)
+		} else {
+			fmt.Fprintf(&b, "unset($rule['%s']);", flag.key)
+		}
+	}
+
+	return b.String()
+}
+
+func natPortForwardCreatePHP(req NATPortForward, special specialNetworks) string {
+	return "require_once('filter.inc');" +
 		"$rule = array();" +
-		fmt.Sprintf("$rule['interface'] = '%s';", phpEscape(req.Interface)) +
-		fmt.Sprintf("$rule['ipprotocol'] = '%s';", phpEscape(req.IPProtocol)) +
-		fmt.Sprintf("$rule['protocol'] = '%s';", phpEscape(req.Protocol)) +
-		"$rule['source'] = array();" +
-		natPortForwardPHPSource(req) +
-		"$rule['destination'] = array();" +
-		natPortForwardPHPDest(req) +
-		fmt.Sprintf("$rule['target'] = '%s';", phpEscape(req.Target)) +
-		fmt.Sprintf("$rule['local-port'] = '%s';", phpEscape(req.LocalPort)) +
-		fmt.Sprintf("$rule['descr'] = '%s';", phpEscape(req.Description))
-
-	if req.Disabled {
-		command += "$rule['disabled'] = '';"
-	}
-
-	if req.NoRDR {
-		command += "$rule['nordr'] = '';"
-	}
-
-	if req.NATReflection != "" {
-		command += fmt.Sprintf("$rule['natreflection'] = '%s';", phpEscape(req.NATReflection))
-	}
-
-	if req.AssociatedRuleID != "" {
-		command += fmt.Sprintf("$rule['associated-rule-id'] = '%s';", phpEscape(req.AssociatedRuleID))
-	}
-
-	command += "config_set_path('nat/rule/', $rule);" +
+		natPortForwardPHPFields(req, special) +
+		"config_set_path('nat/rule/', $rule);" +
 		fmt.Sprintf("write_config('Terraform: created NAT port forward %s');", phpEscape(req.Description)) +
 		"filter_configure();" +
 		"print(json_encode(true));"
+}
+
+// natPortForwardLinkedRulePHP mirrors the webConfigurator's port forward save
+// (firewall_nat.inc) for the filter rule linked by a "nat_" associated rule ID:
+// it deletes the previously linked rule when the link changes, and otherwise
+// copies the interface, IP version, protocol, source, redirect target, local
+// port range, and disabled state onto the linked rule. It expects the updated
+// entry in $rule and the stored entry's link in $old_assoc.
+func natPortForwardLinkedRulePHP() string {
+	return "require_once('itemid.inc');" +
+		"$assoc = (string)($rule['associated-rule-id'] ?? '');" +
+		"if (strpos($old_assoc, 'nat_') === 0 && $old_assoc !== $assoc) { delete_id($old_assoc, false); }" +
+		"if (strpos($assoc, 'nat_') === 0) {" +
+		"$filter_rules = get_filter_rules_list();" +
+		"$fid = get_id($assoc, $filter_rules);" +
+		"if ($fid !== false) {" +
+		"$f = $filter_rules[$fid];" +
+		"$f['interface'] = $rule['interface'];" +
+		"$f['ipprotocol'] = $rule['ipprotocol'];" +
+		"if ((string)$rule['protocol'] !== '' && strtolower($rule['protocol']) !== 'any') { $f['protocol'] = $rule['protocol']; }" +
+		"$f['source'] = $rule['source'];" +
+		"if (!is_array($f['destination'] ?? null)) { $f['destination'] = array(); }" +
+		"$t = (string)$rule['target'];" +
+		"if (is_ipaddr($t) || is_alias($t)) { $f['destination']['address'] = $t; unset($f['destination']['network']); }" +
+		" else { $f['destination']['network'] = $t; unset($f['destination']['address']); }" +
+		"$dp = explode('-', (string)($rule['destination']['port'] ?? ''), 2);" +
+		"$from = ((string)$rule['local-port'] !== '') ? (string)$rule['local-port'] : $dp[0];" +
+		"$to = is_alias($from) ? $from : (string)((int)$from + ((count($dp) == 2) ? ((int)$dp[1] - (int)$dp[0]) : 0));" +
+		"if ($from !== '' && $from === $to) { $f['destination']['port'] = $from; }" +
+		" elseif (is_port($from) && is_port($to)) { $f['destination']['port'] = $from . '-' . $to; }" +
+		"if (isset($rule['disabled'])) { $f['disabled'] = ''; } else { unset($f['disabled']); }" +
+		"add_filter_rules([$f], $fid, true);" +
+		"}}"
+}
+
+func natPortForwardUpdatePHP(req NATPortForward, controlID int, special specialNetworks) string {
+	return "require_once('filter.inc');" +
+		fmt.Sprintf("$rule = config_get_path('nat/rule/%d', array());", controlID) +
+		"$old_assoc = (string)($rule['associated-rule-id'] ?? '');" +
+		natPortForwardPHPFields(req, special) +
+		natPortForwardLinkedRulePHP() +
+		fmt.Sprintf("config_set_path('nat/rule/%d', $rule);", controlID) +
+		fmt.Sprintf("write_config('Terraform: updated NAT port forward %s');", phpEscape(req.Description)) +
+		"filter_configure();" +
+		"print(json_encode(true));"
+}
+
+// natPortForwardDeletePHP removes the entry and, like the webConfigurator, the
+// filter rule linked to it by a "nat_" associated rule ID.
+func natPortForwardDeletePHP(controlID int, description string) string {
+	return "require_once('filter.inc');" +
+		"require_once('itemid.inc');" +
+		fmt.Sprintf("$assoc = (string)config_get_path('nat/rule/%d/associated-rule-id', '');", controlID) +
+		fmt.Sprintf("config_del_path('nat/rule/%d');", controlID) +
+		"if (strpos($assoc, 'nat_') === 0) { delete_id($assoc, false); }" +
+		fmt.Sprintf("write_config('Terraform: deleted NAT port forward %s');", phpEscape(description)) +
+		"filter_configure();" +
+		"print(json_encode(true));"
+}
+
+func (pf *Client) CreateNATPortForward(ctx context.Context, req NATPortForward) (*NATPortForward, error) {
+	defer pf.write(&pf.mutexes.NATPortForward)()
+
+	special, err := pf.getSpecialNetworks(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%w NAT port forward, %w", ErrCreateOperationFailed, err)
+	}
 
 	var result bool
-	if err := pf.executePHPCommand(ctx, command, &result); err != nil {
+	if err := pf.executePHPCommand(ctx, natPortForwardCreatePHP(req, special), &result); err != nil {
 		return nil, fmt.Errorf("%w NAT port forward, %w", ErrCreateOperationFailed, err)
 	}
 
@@ -428,42 +524,13 @@ func (pf *Client) UpdateNATPortForward(ctx context.Context, req NATPortForward) 
 		return nil, fmt.Errorf("%w NAT port forward, %w", ErrGetOperationFailed, err)
 	}
 
-	command := "require_once('filter.inc');" +
-		"$rule = array();" +
-		fmt.Sprintf("$rule['interface'] = '%s';", phpEscape(req.Interface)) +
-		fmt.Sprintf("$rule['ipprotocol'] = '%s';", phpEscape(req.IPProtocol)) +
-		fmt.Sprintf("$rule['protocol'] = '%s';", phpEscape(req.Protocol)) +
-		"$rule['source'] = array();" +
-		natPortForwardPHPSource(req) +
-		"$rule['destination'] = array();" +
-		natPortForwardPHPDest(req) +
-		fmt.Sprintf("$rule['target'] = '%s';", phpEscape(req.Target)) +
-		fmt.Sprintf("$rule['local-port'] = '%s';", phpEscape(req.LocalPort)) +
-		fmt.Sprintf("$rule['descr'] = '%s';", phpEscape(req.Description))
-
-	if req.Disabled {
-		command += "$rule['disabled'] = '';"
+	special, err := pf.getSpecialNetworks(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%w NAT port forward, %w", ErrUpdateOperationFailed, err)
 	}
-
-	if req.NoRDR {
-		command += "$rule['nordr'] = '';"
-	}
-
-	if req.NATReflection != "" {
-		command += fmt.Sprintf("$rule['natreflection'] = '%s';", phpEscape(req.NATReflection))
-	}
-
-	if req.AssociatedRuleID != "" {
-		command += fmt.Sprintf("$rule['associated-rule-id'] = '%s';", phpEscape(req.AssociatedRuleID))
-	}
-
-	command += fmt.Sprintf("config_set_path('nat/rule/%d', $rule);", *controlID) +
-		fmt.Sprintf("write_config('Terraform: updated NAT port forward %s');", phpEscape(req.Description)) +
-		"filter_configure();" +
-		"print(json_encode(true));"
 
 	var result bool
-	if err := pf.executePHPCommand(ctx, command, &result); err != nil {
+	if err := pf.executePHPCommand(ctx, natPortForwardUpdatePHP(req, *controlID, special), &result); err != nil {
 		return nil, fmt.Errorf("%w NAT port forward, %w", ErrUpdateOperationFailed, err)
 	}
 
@@ -493,14 +560,8 @@ func (pf *Client) DeleteNATPortForward(ctx context.Context, description string) 
 		return fmt.Errorf("%w NAT port forward, %w", ErrGetOperationFailed, err)
 	}
 
-	command := "require_once('filter.inc');" +
-		fmt.Sprintf("config_del_path('nat/rule/%d');", *controlID) +
-		fmt.Sprintf("write_config('Terraform: deleted NAT port forward %s');", phpEscape(description)) +
-		"filter_configure();" +
-		"print(json_encode(true));"
-
 	var result bool
-	if err := pf.executePHPCommand(ctx, command, &result); err != nil {
+	if err := pf.executePHPCommand(ctx, natPortForwardDeletePHP(*controlID, description), &result); err != nil {
 		return fmt.Errorf("%w NAT port forward, %w", ErrDeleteOperationFailed, err)
 	}
 

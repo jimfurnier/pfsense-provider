@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -14,6 +15,9 @@ const (
 	firewallRuleSourcePortSep      = "-"
 	firewallRuleDestinationPortSep = "-"
 )
+
+// interfaceNetworkPattern matches pfSense interface names used as a subnet address.
+var interfaceNetworkPattern = regexp.MustCompile(`^(wan|lan|opt[0-9]+)$`)
 
 type firewallRuleResponse struct {
 	Type             string  `json:"type"`
@@ -28,6 +32,10 @@ type firewallRuleResponse struct {
 	Floating         *string `json:"floating"`
 	Direction        string  `json:"direction"`
 	Quick            *string `json:"quick"`
+	Gateway          string  `json:"gateway"`
+	Schedule         string  `json:"sched"`
+	PFlow            string  `json:"pflow"`
+	StatePolicy      string  `json:"statepolicy"`
 	Tracker          string  `json:"tracker"`
 	ControlID        int     `json:"controlID"`          //nolint:tagliatelle
 	AssociatedRuleID string  `json:"associated-rule-id"` //nolint:tagliatelle
@@ -50,6 +58,10 @@ type FirewallRule struct {
 	Floating      bool
 	Direction     string
 	Quick         bool
+	Gateway       string
+	Schedule      string
+	PFlow         string
+	StatePolicy   string
 	Tracker       string
 	controlID     int
 }
@@ -200,6 +212,18 @@ func (r *FirewallRule) SetLog(log bool) error {
 	return nil
 }
 
+// SetGateway sets the policy routing gateway or gateway group. Empty uses the default routing table.
+func (r *FirewallRule) SetGateway(gateway string) { r.Gateway = gateway }
+
+// SetSchedule sets the schedule name. Empty means the rule is always active.
+func (r *FirewallRule) SetSchedule(schedule string) { r.Schedule = schedule }
+
+// SetPFlow sets the pflow export setting. Empty uses the system default.
+func (r *FirewallRule) SetPFlow(pflow string) { r.PFlow = pflow }
+
+// SetStatePolicy sets the state policy. Empty uses the system default.
+func (r *FirewallRule) SetStatePolicy(policy string) { r.StatePolicy = policy }
+
 func (r *FirewallRule) SetTracker(tracker string) error {
 	r.Tracker = tracker
 
@@ -307,6 +331,10 @@ func parseFirewallRuleResponse(resp firewallRuleResponse) (FirewallRule, error) 
 	r.controlID = resp.ControlID
 	r.Floating = resp.Floating != nil && *resp.Floating != ""
 	r.Quick = resp.Quick != nil && *resp.Quick != ""
+	r.Gateway = resp.Gateway
+	r.Schedule = resp.Schedule
+	r.PFlow = resp.PFlow
+	r.StatePolicy = resp.StatePolicy
 	if resp.Direction != "" {
 		r.Direction = resp.Direction
 	} else {
@@ -376,13 +404,25 @@ func (pf *Client) GetFirewallRule(ctx context.Context, tracker string) (*Firewal
 	return r, nil
 }
 
-func firewallRuleFormValues(ruleReq FirewallRule) url.Values {
+func firewallRuleFormValues(ruleReq FirewallRule, special specialNetworks) url.Values {
 	values := url.Values{
 		"type":       {ruleReq.Type},
 		"interface":  {ruleReq.Interface},
 		"ipprotocol": {ruleReq.IPProtocol},
 		"descr":      {ruleReq.Description},
-		"save":       {"Save"},
+		// Always posted so an update clears values removed from the configuration;
+		// pfSense stores gateway and sched only when they are non-empty.
+		"gateway":     {ruleReq.Gateway},
+		"sched":       {ruleReq.Schedule},
+		"pflow":       {ruleReq.PFlow},
+		"statepolicy": {ruleReq.StatePolicy},
+		"save":        {"Save"},
+	}
+
+	// The form keeps the posted tracker and generates a new one when it is
+	// missing, so updates must post the current tracker to keep the rule's ID.
+	if _, err := strconv.ParseUint(ruleReq.Tracker, 10, 64); err == nil {
+		values.Set("tracker", ruleReq.Tracker)
 	}
 
 	if ruleReq.Floating {
@@ -422,7 +462,7 @@ func firewallRuleFormValues(ruleReq FirewallRule) url.Values {
 		parts := strings.SplitN(ruleReq.SourceAddress, "/", 2)
 		values.Set("src", parts[0])
 		values.Set("srcmask", parts[1])
-	} else if isSpecialAddress(ruleReq.SourceAddress) {
+	} else if special.has(ruleReq.SourceAddress) {
 		values.Set("srctype", ruleReq.SourceAddress)
 	} else {
 		values.Set("srctype", "single")
@@ -454,7 +494,7 @@ func firewallRuleFormValues(ruleReq FirewallRule) url.Values {
 		parts := strings.SplitN(ruleReq.DestAddress, "/", 2)
 		values.Set("dst", parts[0])
 		values.Set("dstmask", parts[1])
-	} else if isSpecialAddress(ruleReq.DestAddress) {
+	} else if special.has(ruleReq.DestAddress) {
 		values.Set("dsttype", ruleReq.DestAddress)
 	} else {
 		values.Set("dsttype", "single")
@@ -485,9 +525,16 @@ func firewallRuleFormValues(ruleReq FirewallRule) url.Values {
 	return values
 }
 
-// isSpecialAddress checks if the address is a pfSense special address
-// (interface address, network, etc.) rather than a literal IP/CIDR.
+// isSpecialAddress guesses whether the address is a pfSense special address
+// (interface address, network, etc.) rather than a literal IP/CIDR or alias.
+// Writes use the exact list from getSpecialNetworks; this is the fallback.
 func isSpecialAddress(addr string) bool {
+	// Interface subnets ("lan", "wan", "optN") are stored as network values and
+	// posted as their own source/destination type.
+	if interfaceNetworkPattern.MatchString(addr) {
+		return true
+	}
+
 	specialSuffixes := []string{"ip", "net"}
 	for _, suffix := range specialSuffixes {
 		if strings.HasSuffix(addr, suffix) && len(addr) > len(suffix) {
@@ -509,8 +556,17 @@ func isSpecialAddress(addr string) bool {
 }
 
 func (pf *Client) createOrUpdateFirewallRule(ctx context.Context, ruleReq FirewallRule, controlID *int) error {
+	networks, err := pf.getRuleAddressNetworks(ctx)
+	if err != nil {
+		return err
+	}
+
+	if err := networks.checkFirewallRuleInterfaces(ruleReq); err != nil {
+		return err
+	}
+
 	relativeURL := url.URL{Path: "firewall_rules_edit.php"}
-	values := firewallRuleFormValues(ruleReq)
+	values := firewallRuleFormValues(ruleReq, networks.special)
 
 	if controlID != nil {
 		q := relativeURL.Query()

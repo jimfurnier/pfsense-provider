@@ -10,7 +10,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/marshallford/terraform-provider-pfsense/pkg/pfsense"
 )
@@ -131,9 +133,11 @@ func (r *FirewallNATPortForwardResource) Schema(_ context.Context, _ resource.Sc
 				Description: FirewallNATPortForwardModel{}.descriptions()["associated_rule_id"].Description,
 				Optional:    true,
 				Computed:    true,
-				Default:     stringdefault.StaticString(""),
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
 				Validators: []validator.String{
-					stringvalidator.OneOf(pfsense.NATPortForward{}.AssociatedRuleIDOptions()...),
+					stringvalidator.RegexMatches(pfsense.NATPortForwardAssociatedRuleIDPattern, "must be '', 'pass', or an existing linked rule ID starting with 'nat_'"),
 				},
 			},
 		},

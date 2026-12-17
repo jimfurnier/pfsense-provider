@@ -3,12 +3,12 @@
 page_title: "pfsense_firewall_nat_port_forward Resource - terraform-provider-pfsense"
 subcategory: ""
 description: |-
-  Firewall NAT Port Forward https://docs.netgate.com/pfsense/en/latest/nat/port-forwards.html. Port forward rules redirect traffic from a given external port or range to a specified internal IP and port.
+  Firewall NAT Port Forward https://docs.netgate.com/pfsense/en/latest/nat/port-forwards.html. Port forward rules redirect incoming traffic from external ports to internal hosts and ports.
 ---
 
 # pfsense_firewall_nat_port_forward (Resource)
 
-[Firewall NAT Port Forward](https://docs.netgate.com/pfsense/en/latest/nat/port-forwards.html). Port forward rules redirect traffic from a given external port or range to a specified internal IP and port.
+[Firewall NAT Port Forward](https://docs.netgate.com/pfsense/en/latest/nat/port-forwards.html). Port forward rules redirect incoming traffic from external ports to internal hosts and ports.
 
 ## Example Usage
 
@@ -56,12 +56,12 @@ resource "pfsense_firewall_nat_port_forward" "https_server" {
 
 ### Optional
 
-- `associated_rule_id` (String) Associated filter rule behavior. 'pass' creates an associated firewall rule automatically. Empty string means no associated rule (manual rule creation required).
+- `associated_rule_id` (String) Associated filter rule behavior. 'pass' passes matching traffic without a separate filter rule. Empty string means no associated rule (manual rule creation required). A value starting with 'nat_' links an existing filter rule created by the webConfigurator: updates copy the interface, IP version, protocol, source, target, local port, and disabled state onto that rule, and deleting the port forward deletes it. When unset, the current value is kept.
 - `destination_not` (Boolean) Invert the destination address match.
 - `destination_port` (String) Destination port or port range. The external port that triggers this NAT rule.
 - `disabled` (Boolean) Disable this NAT port forward rule.
 - `local_port` (String) Redirect target port. The internal port to forward traffic to. If empty, the destination port is used.
-- `nat_reflection` (String) NAT reflection mode. Options: `enable`, `disable`, `purenat`. Empty string means system default.
+- `nat_reflection` (String) NAT reflection mode. Options: ``, `enable`, `disable`, `purenat`. Empty string means system default.
 - `no_rdr` (Boolean) Disable redirection (NOT mode). When enabled, the rule acts as a negation — matching traffic is NOT redirected.
 - `source_address` (String) Source address. Can be 'any', a single IP, a CIDR network, an alias, or a special pfSense interface address. Defaults to 'any'.
 - `source_not` (Boolean) Invert the source address match.

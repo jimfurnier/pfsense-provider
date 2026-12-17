@@ -27,6 +27,7 @@ type FirewallNATOutboundRuleModel struct {
 	PoolOpts       types.String `tfsdk:"pool_options"`
 	SourceHashKey  types.String `tfsdk:"source_hash_key"`
 	StaticNATPort  types.Bool   `tfsdk:"static_nat_port"`
+	EIMNAT         types.Bool   `tfsdk:"endpoint_independent_mapping"`
 	NoSync         types.Bool   `tfsdk:"no_sync"`
 	NoNAT          types.Bool   `tfsdk:"no_nat"`
 	Disabled       types.Bool   `tfsdk:"disabled"`
@@ -82,6 +83,9 @@ func (FirewallNATOutboundRuleModel) descriptions() map[string]attrDescription {
 		"static_nat_port": {
 			Description: "Do not randomize the source port for outgoing connections (static port).",
 		},
+		"endpoint_independent_mapping": {
+			Description: "Use endpoint-independent mapping (EIM) for translated connections.",
+		},
 		"no_sync": {
 			Description: "Do not synchronize this rule to HA peer.",
 		},
@@ -92,32 +96,33 @@ func (FirewallNATOutboundRuleModel) descriptions() map[string]attrDescription {
 			Description: "Disable this outbound NAT rule.",
 		},
 		"description": {
-			Description: "Description used as the unique identifier for this NAT outbound rule.",
+			Description: "Description of the rule. Together with interface and source_address it identifies the rule.",
 		},
 	}
 }
 
 func (FirewallNATOutboundRuleModel) AttrTypes() map[string]attr.Type {
 	return map[string]attr.Type{
-		"interface":           types.StringType,
-		"protocol":            types.StringType,
-		"source_address":      types.StringType,
-		"source_port":         types.StringType,
-		"source_not":          types.BoolType,
-		"destination_address": types.StringType,
-		"destination_port":    types.StringType,
-		"destination_not":     types.BoolType,
-		"target":              types.StringType,
-		"target_ip":           types.StringType,
-		"target_ip_subnet":    types.StringType,
-		"nat_port":            types.StringType,
-		"pool_options":        types.StringType,
-		"source_hash_key":     types.StringType,
-		"static_nat_port":     types.BoolType,
-		"no_sync":             types.BoolType,
-		"no_nat":              types.BoolType,
-		"disabled":            types.BoolType,
-		"description":         types.StringType,
+		"interface":                    types.StringType,
+		"protocol":                     types.StringType,
+		"source_address":               types.StringType,
+		"source_port":                  types.StringType,
+		"source_not":                   types.BoolType,
+		"destination_address":          types.StringType,
+		"destination_port":             types.StringType,
+		"destination_not":              types.BoolType,
+		"target":                       types.StringType,
+		"target_ip":                    types.StringType,
+		"target_ip_subnet":             types.StringType,
+		"nat_port":                     types.StringType,
+		"pool_options":                 types.StringType,
+		"source_hash_key":              types.StringType,
+		"static_nat_port":              types.BoolType,
+		"endpoint_independent_mapping": types.BoolType,
+		"no_sync":                      types.BoolType,
+		"no_nat":                       types.BoolType,
+		"disabled":                     types.BoolType,
+		"description":                  types.StringType,
 	}
 }
 
@@ -178,6 +183,7 @@ func (m *FirewallNATOutboundRuleModel) Set(_ context.Context, r pfsense.NATOutbo
 	}
 
 	m.StaticNATPort = types.BoolValue(r.StaticNATPort)
+	m.EIMNAT = types.BoolValue(r.EIMNAT)
 	m.NoSync = types.BoolValue(r.NoSync)
 	m.NoNAT = types.BoolValue(r.NoNAT)
 	m.Disabled = types.BoolValue(r.Disabled)
@@ -240,6 +246,7 @@ func (m FirewallNATOutboundRuleModel) Value(_ context.Context, r *pfsense.NATOut
 	}
 
 	addPathError(&diags, path.Root("static_nat_port"), "Static NAT port cannot be parsed", r.SetStaticNATPort(m.StaticNATPort.ValueBool()))
+	addPathError(&diags, path.Root("endpoint_independent_mapping"), "Endpoint-independent mapping cannot be parsed", r.SetEIMNAT(m.EIMNAT.ValueBool()))
 	addPathError(&diags, path.Root("no_sync"), "No sync cannot be parsed", r.SetNoSync(m.NoSync.ValueBool()))
 	addPathError(&diags, path.Root("no_nat"), "No NAT cannot be parsed", r.SetNoNAT(m.NoNAT.ValueBool()))
 	addPathError(&diags, path.Root("disabled"), "Disabled cannot be parsed", r.SetDisabled(m.Disabled.ValueBool()))

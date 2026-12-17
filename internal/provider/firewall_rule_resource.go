@@ -154,6 +154,34 @@ func (r *FirewallRuleResource) Schema(_ context.Context, _ resource.SchemaReques
 				Optional:    true,
 				Default:     booldefault.StaticBool(false),
 			},
+			"gateway": schema.StringAttribute{
+				Description: FirewallRuleModel{}.descriptions()["gateway"].Description,
+				Optional:    true,
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1),
+				},
+			},
+			"schedule": schema.StringAttribute{
+				Description: FirewallRuleModel{}.descriptions()["schedule"].Description,
+				Optional:    true,
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1),
+				},
+			},
+			"pflow": schema.StringAttribute{
+				Description: FirewallRuleModel{}.descriptions()["pflow"].Description,
+				Optional:    true,
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1),
+				},
+			},
+			"state_policy": schema.StringAttribute{
+				Description: FirewallRuleModel{}.descriptions()["state_policy"].Description,
+				Optional:    true,
+				Validators: []validator.String{
+					stringvalidator.LengthAtLeast(1),
+				},
+			},
 			"apply": schema.BoolAttribute{
 				Description:         applyDescription,
 				MarkdownDescription: applyMarkdownDescription,

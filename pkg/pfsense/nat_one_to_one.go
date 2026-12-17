@@ -2,21 +2,23 @@ package pfsense
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 )
 
 type natOneToOneResponse struct {
-	Interface     string `json:"interface"`
-	External      string `json:"external"`
-	Source        any    `json:"source"`
-	Destination   any    `json:"destination"`
-	IPProtocol    string `json:"ipprotocol"`
-	Disabled      string `json:"disabled"`
-	NoBinat       string `json:"nobinat"`
-	Description   string `json:"descr"`
-	NATReflection string `json:"natreflection"`
-	ControlID     int    `json:"controlID"` //nolint:tagliatelle
+	Interface   string `json:"interface"`
+	External    string `json:"external"`
+	Source      any    `json:"source"`
+	Destination any    `json:"destination"`
+	IPProtocol  string `json:"ipprotocol"`
+	// pfSense treats the flag as set when the key exists, even if empty.
+	Disabled      json.RawMessage `json:"disabled"`
+	NoBinat       json.RawMessage `json:"nobinat"`
+	Description   string          `json:"descr"`
+	NATReflection string          `json:"natreflection"`
+	ControlID     int             `json:"controlID"` //nolint:tagliatelle
 }
 
 type NATOneToOne struct {
@@ -171,8 +173,8 @@ func parseNATOneToOneResponse(resp natOneToOneResponse) (NATOneToOne, error) {
 	r.DestinationAddress = dstAddr
 	r.DestinationNot = dstNot
 
-	r.Disabled = resp.Disabled != ""
-	r.NoBinat = resp.NoBinat != ""
+	r.Disabled = rawIsPresent(resp.Disabled)
+	r.NoBinat = rawIsPresent(resp.NoBinat)
 	r.Description = resp.Description
 	r.NATReflection = resp.NATReflection
 	r.ControlID = resp.ControlID

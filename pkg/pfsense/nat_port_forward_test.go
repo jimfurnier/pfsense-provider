@@ -1,6 +1,8 @@
 package pfsense
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -155,7 +157,10 @@ func TestNATPortForward_SetAssociatedRuleID(t *testing.T) {
 	}{
 		{"pass", "pass", false},
 		{"empty", "", false},
+		{"linked rule", "nat_66e795d46b1556.67448696", false},
 		{"invalid", "block", true},
+		{"bare prefix", "nat_", true},
+		{"quote", "nat_x'y", true},
 	}
 
 	for _, tt := range tests {
@@ -187,8 +192,6 @@ func TestParseNATPortForwardResponse(t *testing.T) {
 		Target:           "10.0.1.50",
 		LocalPort:        "80",
 		Description:      "Web Server Forward",
-		Disabled:         "",
-		NoRDR:            "",
 		NATReflection:    "enable",
 		AssociatedRuleID: "pass",
 		ControlID:        3,
@@ -264,8 +267,9 @@ func TestParseNATPortForwardResponse_Disabled(t *testing.T) {
 		},
 		Target:    "10.0.1.50",
 		LocalPort: "443",
-		Disabled:  "yes",
-		NoRDR:     "yes",
+		// pfSense stores flags as present-but-empty values.
+		Disabled: json.RawMessage(`""`),
+		NoRDR:    json.RawMessage(`""`),
 	}
 
 	r, err := parseNATPortForwardResponse(resp)
@@ -393,7 +397,7 @@ func TestNATPortForwardPHPSource(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := natPortForwardPHPSource(tt.req)
+			result := natPortForwardPHPSource(tt.req, nil)
 			for _, substr := range tt.contains {
 				if !containsStr(result, substr) {
 					t.Errorf("natPortForwardPHPSource() = %q, missing %q", result, substr)
@@ -428,7 +432,7 @@ func TestNATPortForwardPHPDest(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := natPortForwardPHPDest(tt.req)
+			result := natPortForwardPHPDest(tt.req, nil)
 			for _, substr := range tt.contains {
 				if !containsStr(result, substr) {
 					t.Errorf("natPortForwardPHPDest() = %q, missing %q", result, substr)
@@ -450,4 +454,141 @@ func containsSubstring(s, substr string) bool {
 	}
 
 	return false
+}
+
+func TestNATPortForwardUpdatePHP_PreservesExistingEntry(t *testing.T) {
+	req := NATPortForward{
+		Interface:        "wan",
+		IPProtocol:       "inet",
+		Protocol:         "tcp",
+		SourceAddress:    "any",
+		DestAddress:      "wanip",
+		DestPort:         "32400",
+		Target:           "192.168.5.50",
+		LocalPort:        "32400",
+		Description:      "Plex",
+		NATReflection:    "purenat",
+		AssociatedRuleID: "nat_66e795d46b1556.67448696",
+	}
+
+	php := natPortForwardUpdatePHP(req, 2, testSpecialNetworks())
+
+	for _, want := range []string{
+		"$rule = config_get_path('nat/rule/2', array());",
+		"$rule['destination']['network'] = 'wanip';",
+		"$rule['natreflection'] = 'purenat';",
+		"$rule['associated-rule-id'] = 'nat_66e795d46b1556.67448696';",
+		"unset($rule['disabled']);",
+		"unset($rule['nordr']);",
+		"$old_assoc = (string)($rule['associated-rule-id'] ?? '');",
+		"delete_id($old_assoc, false);",
+		"$fid = get_id($assoc, $filter_rules);",
+		"add_filter_rules([$f], $fid, true);",
+		"config_set_path('nat/rule/2', $rule);",
+	} {
+		if !strings.Contains(php, want) {
+			t.Errorf("update PHP missing %q:\n%s", want, php)
+		}
+	}
+
+	if strings.Contains(php, "$rule = array();") {
+		t.Errorf("update PHP must start from the existing entry:\n%s", php)
+	}
+}
+
+func TestNATPortForwardCreatePHP_FlagsAndEmptyOptional(t *testing.T) {
+	req := NATPortForward{
+		Interface:     "lan",
+		IPProtocol:    "inet",
+		Protocol:      "tcp/udp",
+		SourceAddress: "Restricted",
+		DestAddress:   "192.168.5.53",
+		DestNot:       true,
+		DestPort:      "53",
+		Target:        "192.168.5.53",
+		LocalPort:     "53",
+		Description:   "Force DNS",
+		Disabled:      true,
+	}
+
+	php := natPortForwardCreatePHP(req, testSpecialNetworks())
+
+	for _, want := range []string{
+		"$rule = array();",
+		"$rule['source']['address'] = 'Restricted';",
+		"$rule['destination']['not'] = '';",
+		"$rule['destination']['address'] = '192.168.5.53';",
+		"$rule['disabled'] = '';",
+		"unset($rule['associated-rule-id']);",
+		"config_set_path('nat/rule/', $rule);",
+	} {
+		if !strings.Contains(php, want) {
+			t.Errorf("create PHP missing %q:\n%s", want, php)
+		}
+	}
+}
+
+func TestNATPortForwardUpdatePHP_LinkedRuleBeforeSave(t *testing.T) {
+	php := natPortForwardUpdatePHP(NATPortForward{
+		Interface: "wan", IPProtocol: "inet", Protocol: "tcp", SourceAddress: "any",
+		DestAddress: "wanip", DestPort: "443", Target: "192.168.5.69", LocalPort: "443",
+		Description: "HTTPS", AssociatedRuleID: "nat_6763682d1712b4.09252019",
+	}, 4, testSpecialNetworks())
+
+	// The stored link must be read before the managed fields overwrite it, and
+	// the linked rule must be updated before the entry is written back.
+	oldAssoc := strings.Index(php, "$old_assoc = ")
+	fields := strings.Index(php, "$rule['interface'] = 'wan';")
+	linked := strings.Index(php, "add_filter_rules(")
+	save := strings.Index(php, "config_set_path('nat/rule/4', $rule);")
+
+	inOrder := oldAssoc >= 0 && oldAssoc < fields && fields < linked && linked < save
+	if !inOrder {
+		t.Errorf("unexpected statement order (old link %d, fields %d, linked rule %d, save %d):\n%s", oldAssoc, fields, linked, save, php)
+	}
+}
+
+func TestNATPortForwardDeletePHP_RemovesLinkedRule(t *testing.T) {
+	php := natPortForwardDeletePHP(3, "Plex")
+
+	for _, want := range []string{
+		"$assoc = (string)config_get_path('nat/rule/3/associated-rule-id', '');",
+		"config_del_path('nat/rule/3');",
+		"if (strpos($assoc, 'nat_') === 0) { delete_id($assoc, false); }",
+	} {
+		if !strings.Contains(php, want) {
+			t.Errorf("delete PHP missing %q:\n%s", want, php)
+		}
+	}
+}
+
+func TestNATPortForwardPHPSource_ExactSpecialNetworks(t *testing.T) {
+	for addr, want := range map[string]string{
+		"opt5":       "$rule['source']['network'] = 'opt5';",
+		"vpnnet":     "$rule['source']['address'] = 'vpnnet';",
+		"Restricted": "$rule['source']['address'] = 'Restricted';",
+	} {
+		got := natPortForwardPHPSource(NATPortForward{SourceAddress: addr}, testSpecialNetworks())
+		if !strings.Contains(got, want) {
+			t.Errorf("source %q = %q, want %q", addr, got, want)
+		}
+	}
+}
+
+func TestParseNATOneToOneResponse_PresentEmptyDisabled(t *testing.T) {
+	r, err := parseNATOneToOneResponse(natOneToOneResponse{
+		Interface:   "wan",
+		Source:      map[string]any{"address": "192.168.5.10"},
+		Destination: map[string]any{"any": ""},
+		External:    "203.0.113.10",
+		Disabled:    json.RawMessage(`""`),
+		NoBinat:     json.RawMessage(`""`),
+	})
+	if err != nil {
+		t.Fatalf("parseNATOneToOneResponse() error = %v", err)
+	}
+
+	if !r.Disabled || !r.NoBinat {
+		t.Errorf("Disabled = %v, NoBinat = %v, want both true for present-empty keys", r.Disabled, r.NoBinat)
+	}
 }

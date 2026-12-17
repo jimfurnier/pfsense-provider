@@ -24,9 +24,11 @@ func TestAccFirewallNATOutboundResource_basic(t *testing.T) {
 				),
 			},
 			{
-				ResourceName:      "pfsense_firewall_nat_outbound.test",
-				ImportState:       true,
-				ImportStateVerify: true,
+				ResourceName:                         "pfsense_firewall_nat_outbound.test",
+				ImportState:                          true,
+				ImportStateId:                        "wan,tf-acc-test nat out basic,192.168.1.0/24",
+				ImportStateVerify:                    true,
+				ImportStateVerifyIdentifierAttribute: "description",
 			},
 			{
 				Config: testAccFirewallNATOutboundConfig("wan", "udp", "10.0.0.0/8", "", "any", "", "(self)", "tf-acc-test nat out updated"),

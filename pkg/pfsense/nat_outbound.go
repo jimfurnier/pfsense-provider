@@ -2,6 +2,7 @@ package pfsense
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -19,12 +20,55 @@ type natOutboundRuleResponse struct {
 	NATPort        string `json:"natport"`
 	PoolOpts       string `json:"poolopts"`
 	SourceHashKey  string `json:"source_hash_key"` //nolint:tagliatelle
-	StaticNATPort  string `json:"staticnatport"`
-	NoSync         string `json:"nosync"`
-	NoNAT          string `json:"nonat"`
-	Disabled       string `json:"disabled"`
-	Description    string `json:"descr"`
-	ControlID      int    `json:"controlID"` //nolint:tagliatelle
+	// pfSense treats these flags as set when the key exists (isset), even when
+	// the stored value is an empty string.
+	StaticNATPort json.RawMessage `json:"staticnatport"`
+	EIMNAT        json.RawMessage `json:"eimnat"`
+	NoSync        json.RawMessage `json:"nosync"`
+	NoNAT         json.RawMessage `json:"nonat"`
+	Disabled      json.RawMessage `json:"disabled"`
+	Description   string          `json:"descr"`
+	ControlID     int             `json:"controlID"` //nolint:tagliatelle
+}
+
+// NATOutboundRuleKey identifies an outbound NAT rule. Descriptions alone are
+// not unique (pfSense's generated rules repeat them for IPv4 and IPv6 sources).
+type NATOutboundRuleKey struct {
+	Interface     string
+	Description   string
+	SourceAddress string
+}
+
+// ParseNATOutboundRuleKey parses an import ID of the form
+// "interface,description,source". The description may contain commas.
+func ParseNATOutboundRuleKey(id string) (NATOutboundRuleKey, error) {
+	first := strings.Index(id, ",")
+	last := strings.LastIndex(id, ",")
+
+	if first < 0 || first == last {
+		return NATOutboundRuleKey{}, fmt.Errorf("%w, expected \"interface,description,source\", got %q", ErrClientValidation, id)
+	}
+
+	key := NATOutboundRuleKey{
+		Interface:     id[:first],
+		Description:   id[first+1 : last],
+		SourceAddress: id[last+1:],
+	}
+
+	if key.Interface == "" || key.Description == "" || key.SourceAddress == "" {
+		return NATOutboundRuleKey{}, fmt.Errorf("%w, interface, description, and source must all be set in %q", ErrClientValidation, id)
+	}
+
+	return key, nil
+}
+
+// Key returns the identifying fields of the rule.
+func (r NATOutboundRule) Key() NATOutboundRuleKey {
+	return NATOutboundRuleKey{Interface: r.Interface, Description: r.Description, SourceAddress: r.SourceAddress}
+}
+
+func (k NATOutboundRuleKey) String() string {
+	return fmt.Sprintf("%s,%s,%s", k.Interface, k.Description, k.SourceAddress)
 }
 
 type NATOutboundRule struct {
@@ -43,6 +87,7 @@ type NATOutboundRule struct {
 	PoolOpts       string
 	SourceHashKey  string
 	StaticNATPort  bool
+	EIMNAT         bool
 	NoSync         bool
 	NoNAT          bool
 	Disabled       bool
@@ -172,6 +217,12 @@ func (r *NATOutboundRule) SetStaticNATPort(static bool) error {
 	return nil
 }
 
+func (r *NATOutboundRule) SetEIMNAT(eimnat bool) error {
+	r.EIMNAT = eimnat
+
+	return nil
+}
+
 func (r *NATOutboundRule) SetNoSync(nosync bool) error {
 	r.NoSync = nosync
 
@@ -218,6 +269,25 @@ func (rules NATOutboundRules) GetControlIDByDescription(desc string) (*int, erro
 	return nil, fmt.Errorf("NAT outbound rule %w with description '%s'", ErrNotFound, desc)
 }
 
+func (rules NATOutboundRules) GetByKey(key NATOutboundRuleKey) (*NATOutboundRule, error) {
+	for _, r := range rules {
+		if r.Key() == key {
+			return &r, nil
+		}
+	}
+
+	return nil, fmt.Errorf("NAT outbound rule %w with interface '%s', description '%s', and source '%s'", ErrNotFound, key.Interface, key.Description, key.SourceAddress)
+}
+
+func (rules NATOutboundRules) GetControlIDByKey(key NATOutboundRuleKey) (*int, error) {
+	r, err := rules.GetByKey(key)
+	if err != nil {
+		return nil, err
+	}
+
+	return &r.controlID, nil
+}
+
 func parseNATOutboundRuleResponse(resp natOutboundRuleResponse) (NATOutboundRule, error) {
 	var r NATOutboundRule
 
@@ -259,10 +329,11 @@ func parseNATOutboundRuleResponse(resp natOutboundRuleResponse) (NATOutboundRule
 	r.NATPort = resp.NATPort
 	r.PoolOpts = resp.PoolOpts
 	r.SourceHashKey = resp.SourceHashKey
-	r.StaticNATPort = resp.StaticNATPort != ""
-	r.NoSync = resp.NoSync != ""
-	r.NoNAT = resp.NoNAT != ""
-	r.Disabled = resp.Disabled != ""
+	r.StaticNATPort = rawIsPresent(resp.StaticNATPort)
+	r.EIMNAT = rawIsPresent(resp.EIMNAT)
+	r.NoSync = rawIsPresent(resp.NoSync)
+	r.NoNAT = rawIsPresent(resp.NoNAT)
+	r.Disabled = rawIsPresent(resp.Disabled)
 	r.Description = resp.Description
 	r.controlID = resp.ControlID
 
@@ -277,12 +348,10 @@ func natOutboundPHPSource(req NATOutboundRule) string {
 		b.WriteString("$rule['source']['not'] = '';")
 	}
 
+	// pfSense stores every non-any outbound NAT source (CIDR, alias, or
+	// interface keyword) as a network value.
 	if req.SourceAddress == "" || req.SourceAddress == "any" {
 		b.WriteString("$rule['source']['any'] = '';")
-	} else if strings.Contains(req.SourceAddress, "/") {
-		fmt.Fprintf(&b, "$rule['source']['network'] = '%s';", phpEscape(req.SourceAddress))
-	} else if isSpecialAddress(req.SourceAddress) {
-		fmt.Fprintf(&b, "$rule['source']['network'] = '%s';", phpEscape(req.SourceAddress))
 	} else {
 		fmt.Fprintf(&b, "$rule['source']['network'] = '%s';", phpEscape(req.SourceAddress))
 	}
@@ -291,7 +360,7 @@ func natOutboundPHPSource(req NATOutboundRule) string {
 }
 
 // natOutboundPHPDest builds PHP code to set the destination fields on $rule.
-func natOutboundPHPDest(req NATOutboundRule) string {
+func natOutboundPHPDest(req NATOutboundRule, special specialNetworks) string {
 	var b strings.Builder
 
 	if req.DestNot {
@@ -303,7 +372,7 @@ func natOutboundPHPDest(req NATOutboundRule) string {
 	} else if strings.Contains(req.DestAddress, "/") {
 		parts := strings.SplitN(req.DestAddress, "/", 2)
 		fmt.Fprintf(&b, "$rule['destination']['address'] = '%s/%s';", phpEscape(parts[0]), phpEscape(parts[1]))
-	} else if isSpecialAddress(req.DestAddress) {
+	} else if special.has(req.DestAddress) {
 		fmt.Fprintf(&b, "$rule['destination']['network'] = '%s';", phpEscape(req.DestAddress))
 	} else {
 		fmt.Fprintf(&b, "$rule['destination']['address'] = '%s';", phpEscape(req.DestAddress))
@@ -414,83 +483,129 @@ func (pf *Client) SetNATOutboundMode(ctx context.Context, mode string) error {
 	return nil
 }
 
-func (pf *Client) CreateNATOutboundRule(ctx context.Context, req NATOutboundRule) (*NATOutboundRule, error) {
-	defer pf.write(&pf.mutexes.NATOutbound)()
+// natOutboundRulePHPFields builds PHP that writes every managed field onto
+// $rule. Optional fields and flags that are empty or false are unset, so the
+// same code serves creates (from an empty array) and updates (from the existing
+// entry, keeping keys the provider does not manage, such as created/updated).
+func natOutboundRulePHPFields(req NATOutboundRule, special specialNetworks) string {
+	var b strings.Builder
 
-	command := "require_once('filter.inc');" +
+	fmt.Fprintf(&b, "$rule['interface'] = '%s';", phpEscape(req.Interface))
+	b.WriteString("$rule['source'] = array();")
+	b.WriteString(natOutboundPHPSource(req))
+	b.WriteString("$rule['destination'] = array();")
+	b.WriteString(natOutboundPHPDest(req, special))
+	fmt.Fprintf(&b, "$rule['descr'] = '%s';", phpEscape(req.Description))
+
+	optional := []struct {
+		key   string
+		value string
+	}{
+		{"protocol", req.Protocol},
+		{"sourceport", req.SourcePort},
+		{"dstport", req.DestPort},
+		{"target", req.Target},
+		{"targetip", req.TargetIP},
+		{"targetip_subnet", req.TargetIPSubnet},
+		{"natport", req.NATPort},
+		{"poolopts", req.PoolOpts},
+		{"source_hash_key", req.SourceHashKey},
+	}
+
+	for _, field := range optional {
+		if field.value != "" {
+			fmt.Fprintf(&b, "$rule['%s'] = '%s';", field.key, phpEscape(field.value))
+		} else {
+			fmt.Fprintf(&b, "unset($rule['%s']);", field.key)
+		}
+	}
+
+	flags := []struct {
+		key   string
+		value bool
+	}{
+		{"staticnatport", req.StaticNATPort},
+		{"eimnat", req.EIMNAT},
+		{"nosync", req.NoSync},
+		{"nonat", req.NoNAT},
+		{"disabled", req.Disabled},
+	}
+
+	for _, flag := range flags {
+		if flag.value {
+			fmt.Fprintf(&b, "$rule['%s'] = '';", flag.key)
+		} else {
+			fmt.Fprintf(&b, "unset($rule['%s']);", flag.key)
+		}
+	}
+
+	return b.String()
+}
+
+func natOutboundRuleCreatePHP(req NATOutboundRule, special specialNetworks) string {
+	return "require_once('filter.inc');" +
 		"$rule = array();" +
-		fmt.Sprintf("$rule['interface'] = '%s';", phpEscape(req.Interface)) +
-		fmt.Sprintf("$rule['protocol'] = '%s';", phpEscape(req.Protocol)) +
-		"$rule['source'] = array();" +
-		natOutboundPHPSource(req) +
-		"$rule['destination'] = array();" +
-		natOutboundPHPDest(req) +
-		fmt.Sprintf("$rule['descr'] = '%s';", phpEscape(req.Description))
-
-	if req.SourcePort != "" {
-		command += fmt.Sprintf("$rule['sourceport'] = '%s';", phpEscape(req.SourcePort))
-	}
-
-	if req.DestPort != "" {
-		command += fmt.Sprintf("$rule['dstport'] = '%s';", phpEscape(req.DestPort))
-	}
-
-	if req.Target != "" {
-		command += fmt.Sprintf("$rule['target'] = '%s';", phpEscape(req.Target))
-	}
-
-	if req.TargetIP != "" {
-		command += fmt.Sprintf("$rule['targetip'] = '%s';", phpEscape(req.TargetIP))
-	}
-
-	if req.TargetIPSubnet != "" {
-		command += fmt.Sprintf("$rule['targetip_subnet'] = '%s';", phpEscape(req.TargetIPSubnet))
-	}
-
-	if req.NATPort != "" {
-		command += fmt.Sprintf("$rule['natport'] = '%s';", phpEscape(req.NATPort))
-	}
-
-	if req.PoolOpts != "" {
-		command += fmt.Sprintf("$rule['poolopts'] = '%s';", phpEscape(req.PoolOpts))
-	}
-
-	if req.SourceHashKey != "" {
-		command += fmt.Sprintf("$rule['source_hash_key'] = '%s';", phpEscape(req.SourceHashKey))
-	}
-
-	if req.StaticNATPort {
-		command += "$rule['staticnatport'] = '';"
-	}
-
-	if req.NoSync {
-		command += "$rule['nosync'] = '';"
-	}
-
-	if req.NoNAT {
-		command += "$rule['nonat'] = '';"
-	}
-
-	if req.Disabled {
-		command += "$rule['disabled'] = '';"
-	}
-
-	command += "config_set_path('nat/outbound/rule/', $rule);" +
+		natOutboundRulePHPFields(req, special) +
+		"config_set_path('nat/outbound/rule/', $rule);" +
 		fmt.Sprintf("write_config('Terraform: created NAT outbound rule %s');", phpEscape(req.Description)) +
 		"filter_configure();" +
 		"print(json_encode(true));"
+}
 
-	var result bool
-	if err := pf.executePHPCommand(ctx, command, &result); err != nil {
+func natOutboundRuleUpdatePHP(req NATOutboundRule, controlID int, special specialNetworks) string {
+	return "require_once('filter.inc');" +
+		fmt.Sprintf("$rule = config_get_path('nat/outbound/rule/%d', array());", controlID) +
+		natOutboundRulePHPFields(req, special) +
+		fmt.Sprintf("config_set_path('nat/outbound/rule/%d', $rule);", controlID) +
+		fmt.Sprintf("write_config('Terraform: updated NAT outbound rule %s');", phpEscape(req.Description)) +
+		"filter_configure();" +
+		"print(json_encode(true));"
+}
+
+func (pf *Client) GetNATOutboundRuleByKey(ctx context.Context, key NATOutboundRuleKey) (*NATOutboundRule, error) {
+	defer pf.read(&pf.mutexes.NATOutbound)()
+
+	rules, err := pf.getNATOutboundRules(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%w NAT outbound rules, %w", ErrGetOperationFailed, err)
+	}
+
+	r, err := rules.GetByKey(key)
+	if err != nil {
+		return nil, fmt.Errorf("%w NAT outbound rule, %w", ErrGetOperationFailed, err)
+	}
+
+	return r, nil
+}
+
+func (pf *Client) CreateNATOutboundRule(ctx context.Context, req NATOutboundRule) (*NATOutboundRule, error) {
+	defer pf.write(&pf.mutexes.NATOutbound)()
+
+	rules, err := pf.getNATOutboundRules(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%w NAT outbound rules, %w", ErrGetOperationFailed, err)
+	}
+
+	if _, err := rules.GetByKey(req.Key()); err == nil {
+		return nil, fmt.Errorf("%w NAT outbound rule, a rule with ID '%s' already exists", ErrCreateOperationFailed, req.Key())
+	}
+
+	special, err := pf.getSpecialNetworks(ctx)
+	if err != nil {
 		return nil, fmt.Errorf("%w NAT outbound rule, %w", ErrCreateOperationFailed, err)
 	}
 
-	rules, err := pf.getNATOutboundRules(ctx)
+	var result bool
+	if err := pf.executePHPCommand(ctx, natOutboundRuleCreatePHP(req, special), &result); err != nil {
+		return nil, fmt.Errorf("%w NAT outbound rule, %w", ErrCreateOperationFailed, err)
+	}
+
+	rules, err = pf.getNATOutboundRules(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("%w NAT outbound rules after creating, %w", ErrGetOperationFailed, err)
 	}
 
-	r, err := rules.GetByDescription(req.Description)
+	r, err := rules.GetByKey(req.Key())
 	if err != nil {
 		return nil, fmt.Errorf("%w NAT outbound rule after creating, %w", ErrGetOperationFailed, err)
 	}
@@ -506,76 +621,18 @@ func (pf *Client) UpdateNATOutboundRule(ctx context.Context, req NATOutboundRule
 		return nil, fmt.Errorf("%w NAT outbound rules, %w", ErrGetOperationFailed, err)
 	}
 
-	controlID, err := rules.GetControlIDByDescription(req.Description)
+	controlID, err := rules.GetControlIDByKey(req.Key())
 	if err != nil {
 		return nil, fmt.Errorf("%w NAT outbound rule, %w", ErrGetOperationFailed, err)
 	}
 
-	command := "require_once('filter.inc');" +
-		"$rule = array();" +
-		fmt.Sprintf("$rule['interface'] = '%s';", phpEscape(req.Interface)) +
-		fmt.Sprintf("$rule['protocol'] = '%s';", phpEscape(req.Protocol)) +
-		"$rule['source'] = array();" +
-		natOutboundPHPSource(req) +
-		"$rule['destination'] = array();" +
-		natOutboundPHPDest(req) +
-		fmt.Sprintf("$rule['descr'] = '%s';", phpEscape(req.Description))
-
-	if req.SourcePort != "" {
-		command += fmt.Sprintf("$rule['sourceport'] = '%s';", phpEscape(req.SourcePort))
+	special, err := pf.getSpecialNetworks(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("%w NAT outbound rule, %w", ErrUpdateOperationFailed, err)
 	}
-
-	if req.DestPort != "" {
-		command += fmt.Sprintf("$rule['dstport'] = '%s';", phpEscape(req.DestPort))
-	}
-
-	if req.Target != "" {
-		command += fmt.Sprintf("$rule['target'] = '%s';", phpEscape(req.Target))
-	}
-
-	if req.TargetIP != "" {
-		command += fmt.Sprintf("$rule['targetip'] = '%s';", phpEscape(req.TargetIP))
-	}
-
-	if req.TargetIPSubnet != "" {
-		command += fmt.Sprintf("$rule['targetip_subnet'] = '%s';", phpEscape(req.TargetIPSubnet))
-	}
-
-	if req.NATPort != "" {
-		command += fmt.Sprintf("$rule['natport'] = '%s';", phpEscape(req.NATPort))
-	}
-
-	if req.PoolOpts != "" {
-		command += fmt.Sprintf("$rule['poolopts'] = '%s';", phpEscape(req.PoolOpts))
-	}
-
-	if req.SourceHashKey != "" {
-		command += fmt.Sprintf("$rule['source_hash_key'] = '%s';", phpEscape(req.SourceHashKey))
-	}
-
-	if req.StaticNATPort {
-		command += "$rule['staticnatport'] = '';"
-	}
-
-	if req.NoSync {
-		command += "$rule['nosync'] = '';"
-	}
-
-	if req.NoNAT {
-		command += "$rule['nonat'] = '';"
-	}
-
-	if req.Disabled {
-		command += "$rule['disabled'] = '';"
-	}
-
-	command += fmt.Sprintf("config_set_path('nat/outbound/rule/%d', $rule);", *controlID) +
-		fmt.Sprintf("write_config('Terraform: updated NAT outbound rule %s');", phpEscape(req.Description)) +
-		"filter_configure();" +
-		"print(json_encode(true));"
 
 	var result bool
-	if err := pf.executePHPCommand(ctx, command, &result); err != nil {
+	if err := pf.executePHPCommand(ctx, natOutboundRuleUpdatePHP(req, *controlID, special), &result); err != nil {
 		return nil, fmt.Errorf("%w NAT outbound rule, %w", ErrUpdateOperationFailed, err)
 	}
 
@@ -584,7 +641,7 @@ func (pf *Client) UpdateNATOutboundRule(ctx context.Context, req NATOutboundRule
 		return nil, fmt.Errorf("%w NAT outbound rules after updating, %w", ErrGetOperationFailed, err)
 	}
 
-	r, err := rules.GetByDescription(req.Description)
+	r, err := rules.GetByKey(req.Key())
 	if err != nil {
 		return nil, fmt.Errorf("%w NAT outbound rule after updating, %w", ErrGetOperationFailed, err)
 	}
@@ -592,7 +649,7 @@ func (pf *Client) UpdateNATOutboundRule(ctx context.Context, req NATOutboundRule
 	return r, nil
 }
 
-func (pf *Client) DeleteNATOutboundRule(ctx context.Context, description string) error {
+func (pf *Client) DeleteNATOutboundRule(ctx context.Context, key NATOutboundRuleKey) error {
 	defer pf.write(&pf.mutexes.NATOutbound)()
 
 	rules, err := pf.getNATOutboundRules(ctx)
@@ -600,14 +657,14 @@ func (pf *Client) DeleteNATOutboundRule(ctx context.Context, description string)
 		return fmt.Errorf("%w NAT outbound rules, %w", ErrGetOperationFailed, err)
 	}
 
-	controlID, err := rules.GetControlIDByDescription(description)
+	controlID, err := rules.GetControlIDByKey(key)
 	if err != nil {
 		return fmt.Errorf("%w NAT outbound rule, %w", ErrGetOperationFailed, err)
 	}
 
 	command := "require_once('filter.inc');" +
 		fmt.Sprintf("config_del_path('nat/outbound/rule/%d');", *controlID) +
-		fmt.Sprintf("write_config('Terraform: deleted NAT outbound rule %s');", phpEscape(description)) +
+		fmt.Sprintf("write_config('Terraform: deleted NAT outbound rule %s');", phpEscape(key.Description)) +
 		"filter_configure();" +
 		"print(json_encode(true));"
 
@@ -621,7 +678,7 @@ func (pf *Client) DeleteNATOutboundRule(ctx context.Context, description string)
 		return fmt.Errorf("%w NAT outbound rules after deleting, %w", ErrGetOperationFailed, err)
 	}
 
-	if _, err := rules.GetByDescription(description); err == nil {
+	if _, err := rules.GetByKey(key); err == nil {
 		return fmt.Errorf("%w NAT outbound rule, still exists", ErrDeleteOperationFailed)
 	}
 

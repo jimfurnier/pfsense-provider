@@ -345,6 +345,7 @@ func (p *pfSenseProvider) Resources(_ context.Context) []func() resource.Resourc
 		NewFirewallIPAliasResource,
 		NewFirewallNATOneToOneRuleResource,
 		NewFirewallNATNPtRuleResource,
+		NewFirewallNATOutboundModeResource,
 		NewFirewallNATOutboundRuleResource,
 		NewFirewallNATPortForwardResource,
 		NewFirewallPortAliasResource,

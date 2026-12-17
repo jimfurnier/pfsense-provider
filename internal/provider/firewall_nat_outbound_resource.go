@@ -10,7 +10,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/marshallford/terraform-provider-pfsense/pkg/pfsense"
 )
@@ -45,6 +47,9 @@ func (r *FirewallNATOutboundRuleResource) Schema(_ context.Context, _ resource.S
 			"interface": schema.StringAttribute{
 				Description: FirewallNATOutboundRuleModel{}.descriptions()["interface"].Description,
 				Required:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
 			},
 			"protocol": schema.StringAttribute{
 				Description:         FirewallNATOutboundRuleModel{}.descriptions()["protocol"].Description,
@@ -61,6 +66,9 @@ func (r *FirewallNATOutboundRuleResource) Schema(_ context.Context, _ resource.S
 				Optional:    true,
 				Computed:    true,
 				Default:     stringdefault.StaticString("any"),
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
 			},
 			"source_port": schema.StringAttribute{
 				Description: FirewallNATOutboundRuleModel{}.descriptions()["source_port"].Description,
@@ -124,6 +132,12 @@ func (r *FirewallNATOutboundRuleResource) Schema(_ context.Context, _ resource.S
 				Computed:    true,
 				Default:     booldefault.StaticBool(false),
 			},
+			"endpoint_independent_mapping": schema.BoolAttribute{
+				Description: FirewallNATOutboundRuleModel{}.descriptions()["endpoint_independent_mapping"].Description,
+				Optional:    true,
+				Computed:    true,
+				Default:     booldefault.StaticBool(false),
+			},
 			"no_sync": schema.BoolAttribute{
 				Description: FirewallNATOutboundRuleModel{}.descriptions()["no_sync"].Description,
 				Optional:    true,
@@ -147,6 +161,9 @@ func (r *FirewallNATOutboundRuleResource) Schema(_ context.Context, _ resource.S
 				Required:    true,
 				Validators: []validator.String{
 					stringvalidator.LengthBetween(1, 200),
+				},
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
 				},
 			},
 		},
@@ -199,7 +216,7 @@ func (r *FirewallNATOutboundRuleResource) Read(ctx context.Context, req resource
 		return
 	}
 
-	rule, err := r.client.GetNATOutboundRule(ctx, data.Description.ValueString())
+	rule, err := r.client.GetNATOutboundRuleByKey(ctx, data.key())
 
 	if errors.Is(err, pfsense.ErrNotFound) {
 		resp.State.RemoveResource(ctx)
@@ -257,7 +274,7 @@ func (r *FirewallNATOutboundRuleResource) Delete(ctx context.Context, req resour
 		return
 	}
 
-	err := r.client.DeleteNATOutboundRule(ctx, data.Description.ValueString())
+	err := r.client.DeleteNATOutboundRule(ctx, data.key())
 	if addError(&resp.Diagnostics, "Error deleting NAT outbound rule", err) {
 		return
 	}
@@ -265,6 +282,24 @@ func (r *FirewallNATOutboundRuleResource) Delete(ctx context.Context, req resour
 	resp.State.RemoveResource(ctx)
 }
 
+// ImportState accepts "interface,description,source". The description may contain commas.
 func (r *FirewallNATOutboundRuleResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("description"), req, resp)
+	key, err := pfsense.ParseNATOutboundRuleKey(req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Invalid import ID", err.Error())
+
+		return
+	}
+
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("interface"), key.Interface)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("description"), key.Description)...)
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("source_address"), key.SourceAddress)...)
+}
+
+func (m FirewallNATOutboundRuleResourceModel) key() pfsense.NATOutboundRuleKey {
+	return pfsense.NATOutboundRuleKey{
+		Interface:     m.Interface.ValueString(),
+		Description:   m.Description.ValueString(),
+		SourceAddress: m.SourceAddress.ValueString(),
+	}
 }

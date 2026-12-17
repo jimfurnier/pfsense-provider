@@ -25,12 +25,19 @@ Retrieves a single [firewall rule](https://docs.netgate.com/pfsense/en/latest/fi
 - `destination_address` (String) Destination address. Can be 'any', a single IP address, a CIDR network (e.g. '10.0.0.0/24'), an alias name, or a special pfSense interface address (e.g. 'lanip', 'wanip'). Defaults to 'any'.
 - `destination_not` (Boolean) Invert the destination address match.
 - `destination_port` (String) Destination port or port range (e.g. '443' or '8000-9000'). Only applicable for TCP, UDP, or TCP/UDP protocols.
+- `direction` (String) Direction for a floating rule: "any", "in" or "out".
 - `disabled` (Boolean) Disable this firewall rule.
+- `floating` (Boolean) Add the rule to the floating ruleset. The interface value is a comma-separated list (e.g. "wan,lan").
+- `gateway` (String) Gateway or gateway group name for policy routing. Unset uses the default routing table.
 - `interface` (String) Network interface this rule applies to.
 - `ipprotocol` (String) IP address family. Options: `inet`, `inet6`, `inet46`.
 - `log` (Boolean) Log packets matched by this rule.
+- `pflow` (String) pflow export setting (e.g. 'enabled'). Unset uses the system default.
 - `protocol` (String) Protocol. Options: `any`, `tcp`, `udp`, `tcp/udp`, `icmp`, `esp`, `ah`, `gre`, `ipv6`, `igmp`, `pim`, `ospf`, `carp`, `pfsync`. Defaults to `any`.
+- `quick` (Boolean) Quick-match flag for a floating rule.
+- `schedule` (String) Name of the firewall schedule during which the rule is active. Unset means always active.
 - `source_address` (String) Source address. Can be 'any', a single IP address, a CIDR network (e.g. '10.0.0.0/24'), an alias name, or a special pfSense interface address (e.g. 'lanip', 'wanip'). Defaults to 'any'.
 - `source_not` (Boolean) Invert the source address match.
 - `source_port` (String) Source port or port range (e.g. '80' or '8000-9000'). Only applicable for TCP, UDP, or TCP/UDP protocols.
+- `state_policy` (String) State policy for the rule. Unset uses the system default.
 - `type` (String) Rule action type. Options: `pass`, `block`, `reject`.

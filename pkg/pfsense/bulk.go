@@ -69,6 +69,10 @@ func ruleToBulkCreate(r FirewallRule) map[string]string {
 		"destination": r.DestAddress,
 		"dstport":     r.DestPort,
 		"descr":       r.Description,
+		"gateway":     r.Gateway,
+		"sched":       r.Schedule,
+		"pflow":       r.PFlow,
+		"statepolicy": r.StatePolicy,
 	}
 	if r.SourceNot {
 		m["source_not"] = "1"
@@ -176,6 +180,7 @@ foreach ($b['adds'] as $r) {
 	if (isset($r['disabled']) && in_array(strtolower((string)$r['disabled']), array('true', '1'), true)) { $rule['disabled'] = '1'; }
 	if (!empty($r['source_not'])) { $rule['source']['not'] = ''; }
 	if (!empty($r['dest_not'])) { $rule['destination']['not'] = ''; }
+	foreach (array('gateway', 'sched', 'pflow', 'statepolicy') as $pk) { if ("" !== (string)($r[$pk] ?? '')) { $rule[$pk] = $r[$pk]; } }
 	$rule['tracker'] = $mt + $ti;
 	array_push($asg, strval($rule['tracker']));
 	$config['filter']['rule'][] = $rule;
@@ -197,6 +202,7 @@ if (count($b['updates']) > 0) {
 		$rr['descr'] = $u['descr'];
 		if (isset($u['log']) && in_array(strtolower((string)$u['log']), array('true', '1'), true)) { $rr['log'] = '1'; } else { unset($rr['log']); }
 		if (isset($u['disabled']) && in_array(strtolower((string)$u['disabled']), array('true', '1'), true)) { $rr['disabled'] = '1'; } else { unset($rr['disabled']); }
+		foreach (array('gateway', 'sched', 'pflow', 'statepolicy') as $pk) { if ("" !== (string)($u[$pk] ?? '')) { $rr[$pk] = $u[$pk]; } else { unset($rr[$pk]); } }
 		unset($rr);
 	}
 }

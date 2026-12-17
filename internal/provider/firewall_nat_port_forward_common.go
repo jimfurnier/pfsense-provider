@@ -81,7 +81,7 @@ func (FirewallNATPortForwardModel) descriptions() map[string]attrDescription {
 			MarkdownDescription: fmt.Sprintf("NAT reflection mode. Options: %s. Empty string means system default.", wrapElementsJoin(pfsense.NATPortForward{}.NATReflectionModes(), "`")),
 		},
 		"associated_rule_id": {
-			Description: "Associated filter rule behavior. 'pass' creates an associated firewall rule automatically. Empty string means no associated rule (manual rule creation required).",
+			Description: "Associated filter rule behavior. 'pass' passes matching traffic without a separate filter rule. Empty string means no associated rule (manual rule creation required). A value starting with 'nat_' links an existing filter rule created by the webConfigurator: updates copy the interface, IP version, protocol, source, target, local port, and disabled state onto that rule, and deleting the port forward deletes it. When unset, the current value is kept.",
 		},
 	}
 }
@@ -275,12 +275,14 @@ func (m FirewallNATPortForwardModel) Value(_ context.Context, r *pfsense.NATPort
 		)
 	}
 
-	addPathError(
-		&diags,
-		path.Root("associated_rule_id"),
-		"Associated rule ID cannot be parsed",
-		r.SetAssociatedRuleID(m.AssociatedRuleID.ValueString()),
-	)
+	if !m.AssociatedRuleID.IsUnknown() {
+		addPathError(
+			&diags,
+			path.Root("associated_rule_id"),
+			"Associated rule ID cannot be parsed",
+			r.SetAssociatedRuleID(m.AssociatedRuleID.ValueString()),
+		)
+	}
 
 	return diags
 }
