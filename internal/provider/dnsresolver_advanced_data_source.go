@@ -91,6 +91,10 @@ func (d *DNSResolverAdvancedDataSource) Schema(_ context.Context, _ datasource.S
 				Description: DNSResolverAdvancedModel{}.descriptions()["dns64_prefix"].Description,
 				Computed:    true,
 			},
+			"allow_dns64_for_localhost": schema.BoolAttribute{
+				Description: DNSResolverAdvancedModel{}.descriptions()["allow_dns64_for_localhost"].Description,
+				Computed:    true,
+			},
 			"dns64_netbits": schema.StringAttribute{
 				Description: DNSResolverAdvancedModel{}.descriptions()["dns64_netbits"].Description,
 				Computed:    true,

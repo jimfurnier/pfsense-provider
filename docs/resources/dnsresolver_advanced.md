@@ -18,13 +18,14 @@ description: |-
 ### Optional
 
 - `aggressive_nsec` (Boolean) Use aggressive NSEC/NSEC3 to synthesize NXDOMAIN and NODATA responses. Defaults to 'false'.
+- `allow_dns64_for_localhost` (Boolean) Apply DNS64 to queries from the firewall itself. Defaults to 'false'.
 - `apply` (Boolean) Apply change, defaults to `true`.
 - `cache_max_ttl` (String) Maximum time to live (seconds) for RRsets and messages in the cache. Defaults to '86400'.
 - `cache_min_ttl` (String) Minimum time to live (seconds) for RRsets and messages in the cache. Defaults to '0'.
 - `disable_auto_access_control` (Boolean) Disable the automatic addition of access control entries based on listening interfaces. Defaults to 'false'.
 - `disable_auto_host_entries` (Boolean) Disable the automatic addition of host entries for the system hostname and configured interfaces. Defaults to 'false'.
 - `dns64` (Boolean) Enable DNS64 support. Defaults to 'false'.
-- `dns64_netbits` (String) DNS64 prefix netbits.
+- `dns64_netbits` (String) DNS64 prefix netbits. Not used by pfSense, which reads the prefix length from 'dns64_prefix'.
 - `dns64_prefix` (String) DNS64 prefix (e.g., '64:ff9b::/96').
 - `dns_record_cache` (Boolean) Serve DNS records from the cache even if they have expired. Defaults to 'false'.
 - `dnssec_stripped` (Boolean) Harden DNSSEC data — require DNSSEC data for trust-anchored zones. Defaults to 'false'.
@@ -34,7 +35,7 @@ description: |-
 - `incoming_num_tcp` (String) Number of incoming TCP buffers per thread. Defaults to '10'.
 - `infra_cache_num_hosts` (String) Number of infrastructure hosts for which information is cached. Defaults to '10000'.
 - `infra_host_ttl` (String) Time to live (seconds) for entries in the infrastructure host cache. Defaults to '900'.
-- `infra_keep_probing` (Boolean) Keep probing infrastructure hosts that are down. Defaults to 'false'.
+- `infra_keep_probing` (Boolean) Keep probing infrastructure hosts that are down. Defaults to 'true', matching pfSense.
 - `jostle_timeout` (String) Timeout in milliseconds used when the server is very busy. Defaults to '200'.
 - `log_verbosity` (String) Log verbosity level (0-5). Defaults to '1'.
 - `msg_cache_size` (String) Message cache size in MB. Defaults to '4'.

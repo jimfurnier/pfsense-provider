@@ -31,7 +31,7 @@ const (
 	DefaultDNSResolverAdvancedJostleTimeout            = "200"
 	DefaultDNSResolverAdvancedCacheMaxTTL              = "86400"
 	DefaultDNSResolverAdvancedCacheMinTTL              = "0"
-	DefaultDNSResolverAdvancedInfraKeepProbing         = false
+	DefaultDNSResolverAdvancedInfraKeepProbing         = true
 	DefaultDNSResolverAdvancedInfraHostTTL             = "900"
 	DefaultDNSResolverAdvancedInfraCacheNumHosts       = "10000"
 	DefaultDNSResolverAdvancedUnwantedReplyThreshold   = "disabled"
@@ -55,6 +55,7 @@ type DNSResolverAdvanced struct {
 	DisableAutoHostEntries   bool
 	DNS64                    bool
 	DNS64Prefix              string
+	AllowDNS64ForLocalhost   bool
 	DNS64Netbits             string
 	MsgCacheSize             string
 	OutgoingNumTCP           string
@@ -87,6 +88,7 @@ type dnsResolverAdvancedResponse struct {
 	DisableAutoAccessControl *string `json:"disable_auto_added_access_control"`
 	DisableAutoHostEntries   *string `json:"disable_auto_added_host_entries"`
 	DNS64                    *string `json:"dns64"`
+	AllowDNS64ForLocalhost   *string `json:"allow_dns64_for_localhost"`
 	DNS64Prefix              string  `json:"dns64prefix"`
 	DNS64Netbits             string  `json:"dns64netbits"`
 	MsgCacheSize             string  `json:"msgcachesize"`
@@ -122,9 +124,11 @@ func parseDNSResolverAdvancedResponse(resp dnsResolverAdvancedResponse) DNSResol
 	da.DisableAutoAccessControl = resp.DisableAutoAccessControl != nil
 	da.DisableAutoHostEntries = resp.DisableAutoHostEntries != nil
 	da.DNS64 = resp.DNS64 != nil
+	da.AllowDNS64ForLocalhost = resp.AllowDNS64ForLocalhost != nil
 
-	// String-based boolean — "enabled" means true, anything else means false
-	da.InfraKeepProbing = resp.InfraKeepProbing == "enabled"
+	// String-based boolean stored as "enabled" or "disabled"; pfSense treats a
+	// missing value as enabled.
+	da.InfraKeepProbing = resp.InfraKeepProbing != "disabled"
 
 	// String fields with defaults
 	da.DNS64Prefix = resp.DNS64Prefix
@@ -200,6 +204,7 @@ func parseDNSResolverAdvancedResponse(resp dnsResolverAdvancedResponse) DNSResol
 
 func (pf *Client) getDNSResolverAdvanced(ctx context.Context) (*DNSResolverAdvanced, error) {
 	command := "$ub = config_get_path('unbound', array());" +
+		"$dns64 = (isset($ub['dns64']) && is_array($ub['dns64'])) ? $ub['dns64'] : array();" +
 		"$out = array(" +
 		"'hideidentity' => array_key_exists('hideidentity', $ub) ? $ub['hideidentity'] : null," +
 		"'hideversion' => array_key_exists('hideversion', $ub) ? $ub['hideversion'] : null," +
@@ -213,8 +218,9 @@ func (pf *Client) getDNSResolverAdvanced(ctx context.Context) (*DNSResolverAdvan
 		"'dnsrecordcache' => array_key_exists('dnsrecordcache', $ub) ? $ub['dnsrecordcache'] : null," +
 		"'disable_auto_added_access_control' => array_key_exists('disable_auto_added_access_control', $ub) ? $ub['disable_auto_added_access_control'] : null," +
 		"'disable_auto_added_host_entries' => array_key_exists('disable_auto_added_host_entries', $ub) ? $ub['disable_auto_added_host_entries'] : null," +
-		"'dns64' => array_key_exists('dns64', $ub) ? $ub['dns64'] : null," +
-		"'dns64prefix' => isset($ub['dns64prefix']) ? $ub['dns64prefix'] : ''," +
+		"'dns64' => array_key_exists('enable', $dns64) ? '' : null," +
+		"'allow_dns64_for_localhost' => array_key_exists('allow_dns64_for_localhost', $dns64) ? '' : null," +
+		"'dns64prefix' => isset($dns64['prefix']) ? $dns64['prefix'] : ''," +
 		"'dns64netbits' => isset($ub['dns64netbits']) ? $ub['dns64netbits'] : ''," +
 		"'msgcachesize' => isset($ub['msgcachesize']) ? $ub['msgcachesize'] : ''," +
 		"'outgoing_num_tcp' => isset($ub['outgoing_num_tcp']) ? $ub['outgoing_num_tcp'] : ''," +
@@ -308,12 +314,18 @@ func dnsResolverAdvancedFormValues(da DNSResolverAdvanced) url.Values {
 		values.Set("disable_auto_added_host_entries", "yes")
 	}
 
+	// DNS64 is stored under unbound/dns64 (enable, prefix,
+	// allow_dns64_for_localhost); these are the form field names.
 	if da.DNS64 {
-		values.Set("dns64", "yes")
+		values.Set("dns64_enable", "yes")
 	}
 
 	if da.DNS64Prefix != "" {
-		values.Set("dns64prefix", da.DNS64Prefix)
+		values.Set("dns64_prefix", da.DNS64Prefix)
+	}
+
+	if da.AllowDNS64ForLocalhost {
+		values.Set("allow_dns64_for_localhost", "yes")
 	}
 
 	if da.DNS64Netbits != "" {

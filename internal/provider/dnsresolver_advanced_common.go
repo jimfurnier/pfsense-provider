@@ -25,6 +25,7 @@ type DNSResolverAdvancedModel struct {
 	DisableAutoHostEntries   types.Bool   `tfsdk:"disable_auto_host_entries"`
 	DNS64                    types.Bool   `tfsdk:"dns64"`
 	DNS64Prefix              types.String `tfsdk:"dns64_prefix"`
+	AllowDNS64ForLocalhost   types.Bool   `tfsdk:"allow_dns64_for_localhost"`
 	DNS64Netbits             types.String `tfsdk:"dns64_netbits"`
 	MsgCacheSize             types.String `tfsdk:"msg_cache_size"`
 	OutgoingNumTCP           types.String `tfsdk:"outgoing_num_tcp"`
@@ -86,8 +87,11 @@ func (DNSResolverAdvancedModel) descriptions() map[string]attrDescription {
 		"dns64_prefix": {
 			Description: "DNS64 prefix (e.g., '64:ff9b::/96').",
 		},
+		"allow_dns64_for_localhost": {
+			Description: "Apply DNS64 to queries from the firewall itself. Defaults to 'false'.",
+		},
 		"dns64_netbits": {
-			Description: "DNS64 prefix netbits.",
+			Description: "DNS64 prefix netbits. Not used by pfSense, which reads the prefix length from 'dns64_prefix'.",
 		},
 		"msg_cache_size": {
 			Description: "Message cache size in MB. Defaults to '4'.",
@@ -114,7 +118,7 @@ func (DNSResolverAdvancedModel) descriptions() map[string]attrDescription {
 			Description: "Minimum time to live (seconds) for RRsets and messages in the cache. Defaults to '0'.",
 		},
 		"infra_keep_probing": {
-			Description: "Keep probing infrastructure hosts that are down. Defaults to 'false'.",
+			Description: "Keep probing infrastructure hosts that are down. Defaults to 'true', matching pfSense.",
 		},
 		"infra_host_ttl": {
 			Description: "Time to live (seconds) for entries in the infrastructure host cache. Defaults to '900'.",
@@ -150,6 +154,7 @@ func (DNSResolverAdvancedModel) AttrTypes() map[string]attr.Type {
 		"disable_auto_host_entries":   types.BoolType,
 		"dns64":                       types.BoolType,
 		"dns64_prefix":                types.StringType,
+		"allow_dns64_for_localhost":   types.BoolType,
 		"dns64_netbits":               types.StringType,
 		"msg_cache_size":              types.StringType,
 		"outgoing_num_tcp":            types.StringType,
@@ -184,6 +189,7 @@ func (m *DNSResolverAdvancedModel) Set(_ context.Context, da pfsense.DNSResolver
 	m.DisableAutoAccessControl = types.BoolValue(da.DisableAutoAccessControl)
 	m.DisableAutoHostEntries = types.BoolValue(da.DisableAutoHostEntries)
 	m.DNS64 = types.BoolValue(da.DNS64)
+	m.AllowDNS64ForLocalhost = types.BoolValue(da.AllowDNS64ForLocalhost)
 
 	if da.DNS64Prefix != "" {
 		m.DNS64Prefix = types.StringValue(da.DNS64Prefix)
@@ -231,6 +237,7 @@ func (m DNSResolverAdvancedModel) Value(_ context.Context, da *pfsense.DNSResolv
 	da.DisableAutoAccessControl = m.DisableAutoAccessControl.ValueBool()
 	da.DisableAutoHostEntries = m.DisableAutoHostEntries.ValueBool()
 	da.DNS64 = m.DNS64.ValueBool()
+	da.AllowDNS64ForLocalhost = m.AllowDNS64ForLocalhost.ValueBool()
 
 	if !m.DNS64Prefix.IsNull() {
 		da.DNS64Prefix = m.DNS64Prefix.ValueString()

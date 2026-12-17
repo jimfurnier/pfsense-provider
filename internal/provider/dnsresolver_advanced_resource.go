@@ -122,6 +122,12 @@ func (r *DNSResolverAdvancedResource) Schema(_ context.Context, _ resource.Schem
 				Description: DNSResolverAdvancedModel{}.descriptions()["dns64_prefix"].Description,
 				Optional:    true,
 			},
+			"allow_dns64_for_localhost": schema.BoolAttribute{
+				Description: DNSResolverAdvancedModel{}.descriptions()["allow_dns64_for_localhost"].Description,
+				Computed:    true,
+				Optional:    true,
+				Default:     booldefault.StaticBool(false),
+			},
 			"dns64_netbits": schema.StringAttribute{
 				Description: DNSResolverAdvancedModel{}.descriptions()["dns64_netbits"].Description,
 				Optional:    true,
