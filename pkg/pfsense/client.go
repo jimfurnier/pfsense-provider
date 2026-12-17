@@ -70,6 +70,8 @@ type mutexes struct {
 	InterfaceGroup             sync.RWMutex
 	IPsecPhase1                sync.RWMutex
 	IPsecPhase2                sync.RWMutex
+	IPsecMobileClient          sync.RWMutex
+	IPsecMobileKey             sync.RWMutex
 	IPsecApply                 sync.Mutex
 	OpenVPNServer              sync.RWMutex
 	Route                      sync.RWMutex
