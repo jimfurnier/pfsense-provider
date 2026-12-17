@@ -20,6 +20,12 @@ const (
 	DHCPv4ServerMaxNTPServers  = 4
 	DHCPv4ServerMaxWINSServers = 2
 
+	// DHCPv4DNSRegistrationPolicyDefault tracks the DNS Resolver setting; it is
+	// how pfSense renders an unset policy.
+	DHCPv4DNSRegistrationPolicyDefault = "default"
+	DHCPv4DNSRegistrationPolicyEnable  = "enable"
+	DHCPv4DNSRegistrationPolicyDisable = "disable"
+
 	dhcpv4ServerDomainSearchListSep = ";"
 )
 
@@ -63,6 +69,8 @@ type dhcpv4ServerResponse struct {
 	DDNSDomainKey     string   `json:"ddnsdomainkey"`     // DDNS key
 	DDNSClientUpdates string   `json:"ddnsclientupdates"` // DDNS client updates policy
 	CustomKeaConfig   string   `json:"custom_kea_config"` // base64-stored Kea JSON, decoded server-side
+	DNSRegPolicy      string   `json:"dnsregpolicy"`      // Kea DNS registration policy
+	EarlyDNSRegPolicy string   `json:"earlydnsregpolicy"` // Kea early DNS registration policy
 }
 
 // ======================================================================
@@ -95,6 +103,20 @@ type DHCPv4Server struct {
 	// relevant when the global DHCP backend is "kea"; see the
 	// pfsense_dhcp_backend resource.
 	KeaCustomConfig string
+	// DNSRegistrationPolicy and EarlyDNSRegistrationPolicy are the Kea DNS
+	// registration settings: default (track the DNS Resolver), enable, or
+	// disable. pfSense resets them on every save unless they are posted.
+	DNSRegistrationPolicy      string
+	EarlyDNSRegistrationPolicy string
+}
+
+// DNSRegistrationPolicies returns the accepted Kea DNS registration policies.
+func (DHCPv4Server) DNSRegistrationPolicies() []string {
+	return []string{
+		DHCPv4DNSRegistrationPolicyDefault,
+		DHCPv4DNSRegistrationPolicyEnable,
+		DHCPv4DNSRegistrationPolicyDisable,
+	}
 }
 
 // ======================================================================
@@ -346,6 +368,60 @@ func (s *DHCPv4Server) SetStaticARP(staticARP bool) error {
 	return nil
 }
 
+func (s *DHCPv4Server) SetDNSRegistrationPolicy(policy string) error {
+	parsed, err := parseDHCPv4DNSRegistrationPolicy(policy)
+	if err != nil {
+		return err
+	}
+
+	s.DNSRegistrationPolicy = parsed
+
+	return nil
+}
+
+func (s *DHCPv4Server) SetEarlyDNSRegistrationPolicy(policy string) error {
+	parsed, err := parseDHCPv4DNSRegistrationPolicy(policy)
+	if err != nil {
+		return err
+	}
+
+	s.EarlyDNSRegistrationPolicy = parsed
+
+	return nil
+}
+
+// parseDHCPv4DNSRegistrationPolicy maps an unset policy to the default and
+// rejects values pfSense would refuse.
+func parseDHCPv4DNSRegistrationPolicy(policy string) (string, error) {
+	if policy == "" {
+		return DHCPv4DNSRegistrationPolicyDefault, nil
+	}
+
+	for _, valid := range (DHCPv4Server{}).DNSRegistrationPolicies() {
+		if policy == valid {
+			return policy, nil
+		}
+	}
+
+	return "", fmt.Errorf("%w, DNS registration policy must be one of: %s", ErrClientValidation, strings.Join((DHCPv4Server{}).DNSRegistrationPolicies(), ", "))
+}
+
+func (s DHCPv4Server) formatDNSRegistrationPolicy() string {
+	if s.DNSRegistrationPolicy == "" {
+		return DHCPv4DNSRegistrationPolicyDefault
+	}
+
+	return s.DNSRegistrationPolicy
+}
+
+func (s DHCPv4Server) formatEarlyDNSRegistrationPolicy() string {
+	if s.EarlyDNSRegistrationPolicy == "" {
+		return DHCPv4DNSRegistrationPolicyDefault
+	}
+
+	return s.EarlyDNSRegistrationPolicy
+}
+
 // ======================================================================
 // Response parsing
 // ======================================================================
@@ -436,6 +512,14 @@ func parseDHCPv4ServerResponse(iface string, resp dhcpv4ServerResponse) (DHCPv4S
 		return srv, fmt.Errorf("%w, %w", unableToParseErr, err)
 	}
 
+	if err := srv.SetDNSRegistrationPolicy(resp.DNSRegPolicy); err != nil {
+		return srv, fmt.Errorf("%w, %w", unableToParseErr, err)
+	}
+
+	if err := srv.SetEarlyDNSRegistrationPolicy(resp.EarlyDNSRegPolicy); err != nil {
+		return srv, fmt.Errorf("%w, %w", unableToParseErr, err)
+	}
+
 	return srv, nil
 }
 
@@ -482,6 +566,8 @@ func (pf *Client) getDHCPv4Server(ctx context.Context, iface string) (*DHCPv4Ser
 			"'ddnsdomainkey' => isset($dhcpd['ddnsdomainkey']) ? $dhcpd['ddnsdomainkey'] : '',"+
 			"'ddnsclientupdates' => isset($dhcpd['ddnsclientupdates']) ? $dhcpd['ddnsclientupdates'] : '',"+
 			"'custom_kea_config' => isset($dhcpd['custom_kea_config']) ? base64_decode($dhcpd['custom_kea_config']) : '',"+
+			"'dnsregpolicy' => isset($dhcpd['dnsregpolicy']) ? $dhcpd['dnsregpolicy'] : '',"+
+			"'earlydnsregpolicy' => isset($dhcpd['earlydnsregpolicy']) ? $dhcpd['earlydnsregpolicy'] : '',"+
 			");"+
 			"print(json_encode($out));",
 		phpEscape(iface),
@@ -525,7 +611,11 @@ func dhcpv4ServerFormValues(srv DHCPv4Server) url.Values {
 		"ldap":             {srv.LDAPServer},
 		"mac_allow":        {srv.MACAllow},
 		"mac_deny":         {srv.MACDeny},
-		"save":             {"Save"},
+		// pfSense copies these from the form on every save, so always post
+		// them to preserve the configured Kea DNS registration policies.
+		"dnsregpolicy":      {srv.formatDNSRegistrationPolicy()},
+		"earlydnsregpolicy": {srv.formatEarlyDNSRegistrationPolicy()},
+		"save":              {"Save"},
 	}
 
 	if srv.Enable {

@@ -34,6 +34,9 @@ type DHCPv4ServerModel struct {
 	DenyUnknown      types.Bool           `tfsdk:"deny_unknown"`
 	IgnoreClientUIDs types.Bool           `tfsdk:"ignore_client_uids"`
 	StaticARP        types.Bool           `tfsdk:"static_arp"`
+	// Kea DNS registration policies.
+	DNSRegistrationPolicy      types.String `tfsdk:"dns_registration_policy"`
+	EarlyDNSRegistrationPolicy types.String `tfsdk:"early_dns_registration_policy"`
 }
 
 func (DHCPv4ServerModel) descriptions() map[string]attrDescription {
@@ -99,31 +102,39 @@ func (DHCPv4ServerModel) descriptions() map[string]attrDescription {
 			Description:         "Enable Static ARP entries. All clients must have static mappings. Only the machines listed below will be able to communicate with the firewall on this interface.",
 			MarkdownDescription: "Enable Static ARP entries. **All** clients must have static mappings. Only the machines listed will be able to communicate with the firewall on this interface.",
 		},
+		"dns_registration_policy": {
+			Description: fmt.Sprintf("Kea DNS registration policy for DHCP clients: %s. 'default' tracks the DNS Resolver setting. Only used when the global DHCP backend is 'kea'.", wrapElementsJoin(pfsense.DHCPv4Server{}.DNSRegistrationPolicies(), "'")),
+		},
+		"early_dns_registration_policy": {
+			Description: fmt.Sprintf("Kea early DNS registration policy for DHCP clients: %s. 'default' tracks the DNS Resolver setting. Only used when the global DHCP backend is 'kea'.", wrapElementsJoin(pfsense.DHCPv4Server{}.DNSRegistrationPolicies(), "'")),
+		},
 	}
 }
 
 func (DHCPv4ServerModel) AttrTypes() map[string]attr.Type {
 	return map[string]attr.Type{
-		"interface":                types.StringType,
-		"enable":                   types.BoolType,
-		"range_from":               types.StringType,
-		"range_to":                 types.StringType,
-		"dns_servers":              types.ListType{ElemType: types.StringType},
-		"gateway":                  types.StringType,
-		"domain_name":              types.StringType,
-		"domain_search_list":       types.ListType{ElemType: types.StringType},
-		"default_lease_time":       timetypes.GoDurationType{},
-		"maximum_lease_time":       timetypes.GoDurationType{},
-		"wins_servers":             types.ListType{ElemType: types.StringType},
-		"ntp_servers":              types.ListType{ElemType: types.StringType},
-		"kea_custom_configuration": types.StringType,
-		"tftp_server":              types.StringType,
-		"ldap_server":              types.StringType,
-		"mac_allow":                types.StringType,
-		"mac_deny":                 types.StringType,
-		"deny_unknown":             types.BoolType,
-		"ignore_client_uids":       types.BoolType,
-		"static_arp":               types.BoolType,
+		"interface":                     types.StringType,
+		"enable":                        types.BoolType,
+		"range_from":                    types.StringType,
+		"range_to":                      types.StringType,
+		"dns_servers":                   types.ListType{ElemType: types.StringType},
+		"gateway":                       types.StringType,
+		"domain_name":                   types.StringType,
+		"domain_search_list":            types.ListType{ElemType: types.StringType},
+		"default_lease_time":            timetypes.GoDurationType{},
+		"maximum_lease_time":            timetypes.GoDurationType{},
+		"wins_servers":                  types.ListType{ElemType: types.StringType},
+		"ntp_servers":                   types.ListType{ElemType: types.StringType},
+		"kea_custom_configuration":      types.StringType,
+		"tftp_server":                   types.StringType,
+		"ldap_server":                   types.StringType,
+		"mac_allow":                     types.StringType,
+		"mac_deny":                      types.StringType,
+		"deny_unknown":                  types.BoolType,
+		"ignore_client_uids":            types.BoolType,
+		"static_arp":                    types.BoolType,
+		"dns_registration_policy":       types.StringType,
+		"early_dns_registration_policy": types.StringType,
 	}
 }
 
@@ -242,6 +253,8 @@ func (m *DHCPv4ServerModel) Set(ctx context.Context, srv pfsense.DHCPv4Server) d
 	m.DenyUnknown = types.BoolValue(srv.DenyUnknown)
 	m.IgnoreClientUIDs = types.BoolValue(srv.IgnoreClientUIDs)
 	m.StaticARP = types.BoolValue(srv.StaticARP)
+	m.DNSRegistrationPolicy = types.StringValue(srv.DNSRegistrationPolicy)
+	m.EarlyDNSRegistrationPolicy = types.StringValue(srv.EarlyDNSRegistrationPolicy)
 
 	return diags
 }
@@ -426,6 +439,24 @@ func (m DHCPv4ServerModel) Value(ctx context.Context, srv *pfsense.DHCPv4Server)
 		"Static ARP cannot be parsed",
 		srv.SetStaticARP(m.StaticARP.ValueBool()),
 	)
+
+	if !m.DNSRegistrationPolicy.IsNull() && !m.DNSRegistrationPolicy.IsUnknown() {
+		addPathError(
+			&diags,
+			path.Root("dns_registration_policy"),
+			"DNS registration policy cannot be parsed",
+			srv.SetDNSRegistrationPolicy(m.DNSRegistrationPolicy.ValueString()),
+		)
+	}
+
+	if !m.EarlyDNSRegistrationPolicy.IsNull() && !m.EarlyDNSRegistrationPolicy.IsUnknown() {
+		addPathError(
+			&diags,
+			path.Root("early_dns_registration_policy"),
+			"Early DNS registration policy cannot be parsed",
+			srv.SetEarlyDNSRegistrationPolicy(m.EarlyDNSRegistrationPolicy.ValueString()),
+		)
+	}
 
 	return diags
 }

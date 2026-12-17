@@ -6,10 +6,12 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework-timetypes/timetypes"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -163,6 +165,24 @@ func (r *DHCPv4ServerResource) Schema(_ context.Context, _ resource.SchemaReques
 				Computed:            true,
 				Optional:            true,
 				Default:             booldefault.StaticBool(false),
+			},
+			"dns_registration_policy": schema.StringAttribute{
+				Description: DHCPv4ServerModel{}.descriptions()["dns_registration_policy"].Description,
+				Computed:    true,
+				Optional:    true,
+				Default:     stringdefault.StaticString(pfsense.DHCPv4DNSRegistrationPolicyDefault),
+				Validators: []validator.String{
+					stringvalidator.OneOf(pfsense.DHCPv4Server{}.DNSRegistrationPolicies()...),
+				},
+			},
+			"early_dns_registration_policy": schema.StringAttribute{
+				Description: DHCPv4ServerModel{}.descriptions()["early_dns_registration_policy"].Description,
+				Computed:    true,
+				Optional:    true,
+				Default:     stringdefault.StaticString(pfsense.DHCPv4DNSRegistrationPolicyDefault),
+				Validators: []validator.String{
+					stringvalidator.OneOf(pfsense.DHCPv4Server{}.DNSRegistrationPolicies()...),
+				},
 			},
 			"apply": schema.BoolAttribute{
 				Description:         applyDescription,

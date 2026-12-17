@@ -19,13 +19,19 @@ Retrieves the DHCPv4 [server configuration](https://docs.netgate.com/pfsense/en/
 
 - `interface` (String) Network interface. Each interface has its own separate DHCP server configuration.
 
+### Optional
+
+- `kea_custom_configuration` (String) Kea DHCP custom configuration (valid JSON) merged into this subnet's scope. Only stored/used when the global DHCP backend is 'kea'; see the pfsense_dhcp_backend resource.
+
 ### Read-Only
 
 - `default_lease_time` (String) Default lease time for clients that do not ask for a specific expiration time.
 - `deny_unknown` (Boolean) Deny leases to unknown MAC addresses. Only known clients (those with static mappings) will receive leases.
+- `dns_registration_policy` (String) Kea DNS registration policy for DHCP clients: 'default', 'enable', 'disable'. 'default' tracks the DNS Resolver setting. Only used when the global DHCP backend is 'kea'.
 - `dns_servers` (List of String) DNS servers provided to DHCP clients (up to 4).
 - `domain_name` (String) Domain name provided to DHCP clients.
 - `domain_search_list` (List of String) DNS search domains provided to DHCP clients.
+- `early_dns_registration_policy` (String) Kea early DNS registration policy for DHCP clients: 'default', 'enable', 'disable'. 'default' tracks the DNS Resolver setting. Only used when the global DHCP backend is 'kea'.
 - `enable` (Boolean) Enable DHCP server on this interface.
 - `gateway` (String) Gateway IPv4 address provided to DHCP clients. Leave empty to use the interface IP address.
 - `ignore_client_uids` (Boolean) Ignore client UIDs (option 61) in DHCP requests. Use only MAC addresses for identification.

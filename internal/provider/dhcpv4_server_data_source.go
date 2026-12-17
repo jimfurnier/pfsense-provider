@@ -129,6 +129,14 @@ func (d *DHCPv4ServerDataSource) Schema(_ context.Context, _ datasource.SchemaRe
 				MarkdownDescription: DHCPv4ServerModel{}.descriptions()["static_arp"].MarkdownDescription,
 				Computed:            true,
 			},
+			"dns_registration_policy": schema.StringAttribute{
+				Description: DHCPv4ServerModel{}.descriptions()["dns_registration_policy"].Description,
+				Computed:    true,
+			},
+			"early_dns_registration_policy": schema.StringAttribute{
+				Description: DHCPv4ServerModel{}.descriptions()["early_dns_registration_policy"].Description,
+				Computed:    true,
+			},
 		},
 	}
 }

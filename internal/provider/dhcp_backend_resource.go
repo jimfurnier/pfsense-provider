@@ -16,8 +16,9 @@ import (
 )
 
 var (
-	_ resource.Resource              = &DhcpBackendResource{}
-	_ resource.ResourceWithConfigure = &DhcpBackendResource{}
+	_ resource.Resource                = &DhcpBackendResource{}
+	_ resource.ResourceWithConfigure   = &DhcpBackendResource{}
+	_ resource.ResourceWithImportState = &DhcpBackendResource{}
 )
 
 type DhcpBackendResourceModel struct {
@@ -128,4 +129,13 @@ func (r *DhcpBackendResource) Delete(ctx context.Context, req resource.DeleteReq
 	}
 }
 
-var _ = path.Root
+// ImportState adopts the current global backend. The ID is informational
+// (for example "dhcp_backend"); the backend is always read from pfSense.
+func (r *DhcpBackendResource) ImportState(ctx context.Context, _ resource.ImportStateRequest, resp *resource.ImportStateResponse) {
+	backend, err := r.client.GetDhcpBackend(ctx)
+	if addError(&resp.Diagnostics, "Error importing DHCP backend", err) {
+		return
+	}
+
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("backend"), types.StringValue(backend))...)
+}
