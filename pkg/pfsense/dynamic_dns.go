@@ -143,7 +143,7 @@ func parseDynamicDNSResponse(resp dynamicDNSResponse) DynamicDNS {
 		RequestIf:         resp.RequestIf,
 		CurlProxy:         resp.CurlProxy,
 		Description:       resp.Description,
-		Disabled:          resp.Enable != "",
+		Disabled:          resp.Enable == "",
 		controlID:         resp.ControlID,
 	}
 }
@@ -206,12 +206,7 @@ func (pf *Client) GetDynamicDNS(ctx context.Context, id int) (*DynamicDNS, error
 func (pf *Client) CreateDynamicDNS(ctx context.Context, req DynamicDNS) (*DynamicDNS, error) {
 	defer pf.write(&pf.mutexes.DynamicDNS)()
 
-	command := buildDynamicDNSItem(req) +
-		"$items = config_get_path('dyndnses/dyndns', array());" +
-		"$items[] = $item;" +
-		"config_set_path('dyndnses/dyndns', $items);" +
-		"write_config('Terraform: created dynamic DNS entry');" +
-		"print(json_encode(count($items) - 1));"
+	command := dynamicDNSCreatePHP(req)
 
 	var newID int
 	if err := pf.executePHPCommand(ctx, command, &newID); err != nil {
@@ -247,10 +242,7 @@ func (pf *Client) UpdateDynamicDNS(ctx context.Context, id int, req DynamicDNS) 
 		return nil, fmt.Errorf("%w dynamic DNS entry, %w", ErrGetOperationFailed, err)
 	}
 
-	command := buildDynamicDNSItem(req) +
-		fmt.Sprintf("config_set_path('dyndnses/dyndns/%d', $item);", id) +
-		"write_config('Terraform: updated dynamic DNS entry');" +
-		"print(json_encode(true));"
+	command := dynamicDNSUpdatePHP(req, id)
 
 	var result bool
 	if err := pf.executePHPCommand(ctx, command, &result); err != nil {
@@ -320,9 +312,31 @@ func (pf *Client) applyDynamicDNSChanges(ctx context.Context) error {
 	return nil
 }
 
-func buildDynamicDNSItem(req DynamicDNS) string {
+func dynamicDNSCreatePHP(req DynamicDNS) string {
 	return "$item = array();" +
-		fmt.Sprintf("$item['type'] = '%s';", phpEscape(req.Type)) +
+		dynamicDNSItemPHPFields(req) +
+		"$items = config_get_path('dyndnses/dyndns', array());" +
+		"$items[] = $item;" +
+		"config_set_path('dyndnses/dyndns', $items);" +
+		"write_config('Terraform: created dynamic DNS entry');" +
+		"print(json_encode(count($items) - 1));"
+}
+
+// dynamicDNSUpdatePHP starts from the existing entry so keys the provider does
+// not manage (such as id and force) are kept.
+func dynamicDNSUpdatePHP(req DynamicDNS, id int) string {
+	return fmt.Sprintf("$item = config_get_path('dyndnses/dyndns/%d', array());", id) +
+		dynamicDNSItemPHPFields(req) +
+		fmt.Sprintf("config_set_path('dyndnses/dyndns/%d', $item);", id) +
+		"write_config('Terraform: updated dynamic DNS entry');" +
+		"print(json_encode(true));"
+}
+
+// dynamicDNSItemPHPFields writes every managed field onto $item. Flags are set
+// as empty values when true and unset when false; enable is the inverse of
+// Disabled.
+func dynamicDNSItemPHPFields(req DynamicDNS) string {
+	return fmt.Sprintf("$item['type'] = '%s';", phpEscape(req.Type)) +
 		fmt.Sprintf("$item['interface'] = '%s';", phpEscape(req.Interface)) +
 		fmt.Sprintf("$item['host'] = '%s';", phpEscape(req.Host)) +
 		fmt.Sprintf("$item['domainname'] = '%s';", phpEscape(req.DomainName)) +
@@ -342,7 +356,7 @@ func buildDynamicDNSItem(req DynamicDNS) string {
 		fmt.Sprintf("$item['requestif'] = '%s';", phpEscape(req.RequestIf)) +
 		fmt.Sprintf("$item['curl_proxy'] = '%s';", phpEscape(req.CurlProxy)) +
 		fmt.Sprintf("$item['descr'] = '%s';", phpEscape(req.Description)) +
-		boolToPHPField("$item", "enable", req.Disabled)
+		boolToPHPField("$item", "enable", !req.Disabled)
 }
 
 func boolToPHPField(varName, field string, value bool) string {
@@ -350,5 +364,5 @@ func boolToPHPField(varName, field string, value bool) string {
 		return fmt.Sprintf("%s['%s'] = '';", varName, field)
 	}
 
-	return ""
+	return fmt.Sprintf("unset(%s['%s']);", varName, field)
 }
