@@ -23,7 +23,7 @@ Manages a pfSense local [group](https://docs.netgate.com/pfsense/en/latest/userm
 
 - `apply` (Boolean) Apply change, defaults to `true`.
 - `description` (String) Description of the group.
-- `members` (List of String) List of usernames that are members of this group.
+- `members` (List of String) List of usernames that are members of this group. When unset, the membership is left unchanged (for example, when managed with the users' groups).
 - `privileges` (List of String) List of privilege names assigned to the group (e.g. 'page-all' for full admin access).
 
 ### Read-Only

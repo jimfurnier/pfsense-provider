@@ -113,6 +113,7 @@ func (r *UserResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 			"groups": schema.ListAttribute{
 				Description: descriptions["groups"].Description,
 				Optional:    true,
+				Computed:    true,
 				ElementType: types.StringType,
 			},
 			"custom_settings": schema.BoolAttribute{

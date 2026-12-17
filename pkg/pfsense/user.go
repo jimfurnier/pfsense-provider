@@ -610,21 +610,7 @@ func (pf *Client) UpdateUser(ctx context.Context, req User, password string) (*U
 	cmd.WriteString(fmt.Sprintf("if ($u['name'] == '%s') { $current_user = $u; break; }", phpEscape(req.Name)))
 	cmd.WriteString("};")
 	cmd.WriteString("if ($current_user) {")
-
-	if len(req.Groups) > 0 {
-		cmd.WriteString("$desired_groups = array(")
-		for i, g := range req.Groups {
-			if i > 0 {
-				cmd.WriteString(",")
-			}
-			cmd.WriteString(fmt.Sprintf("'%s'", phpEscape(g)))
-		}
-		cmd.WriteString(");")
-		cmd.WriteString("local_user_set_groups($current_user, $desired_groups);")
-	} else {
-		cmd.WriteString("local_user_set_groups($current_user, array());")
-	}
-
+	cmd.WriteString(userSetGroupsPHP(req.Groups))
 	cmd.WriteString("};")
 
 	// Write config.
@@ -648,6 +634,22 @@ func (pf *Client) UpdateUser(ctx context.Context, req User, password string) (*U
 	}
 
 	return u, nil
+}
+
+// userSetGroupsPHP sets $current_user's group memberships. Nil groups leave
+// the memberships unchanged (for example, when they are managed on the
+// groups); an empty, non-nil list removes the user from all groups.
+func userSetGroupsPHP(groups []string) string {
+	if groups == nil {
+		return ""
+	}
+
+	quoted := make([]string, 0, len(groups))
+	for _, g := range groups {
+		quoted = append(quoted, fmt.Sprintf("'%s'", phpEscape(g)))
+	}
+
+	return fmt.Sprintf("local_user_set_groups($current_user, array(%s));", strings.Join(quoted, ","))
 }
 
 func (pf *Client) DeleteUser(ctx context.Context, name string) error {

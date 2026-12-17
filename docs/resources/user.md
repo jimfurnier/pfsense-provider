@@ -28,7 +28,7 @@ Manages a pfSense local [user](https://docs.netgate.com/pfsense/en/latest/userma
 - `description` (String) Full name or description of the user.
 - `disabled` (Boolean) Whether the user account is disabled.
 - `expires` (String) Account expiration date in MM/DD/YYYY format. Empty string or omitted means no expiration.
-- `groups` (List of String) List of group names the user belongs to (excluding the implicit 'all' group).
+- `groups` (List of String) List of group names the user belongs to (excluding the implicit 'all' group). When unset, the user's memberships are left unchanged (for example, when managed with the group's members).
 - `ipsec_psk` (String, Sensitive) IPsec pre-shared key. Must contain only ASCII characters.
 - `keep_history` (Boolean) Keep command history for this user. Only effective when custom_settings is enabled.
 - `password` (String, Sensitive) User password. Required when creating a new user. Write-only (cannot be read back from pfSense, only the bcrypt hash is stored).

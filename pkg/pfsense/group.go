@@ -121,8 +121,9 @@ func (pf *Client) getGroups(ctx context.Context) (*Groups, error) {
 		"$users = config_get_path('system/user', array());" +
 		"foreach ($groups as $k => $v) {" +
 		"$v['controlID'] = $k;" +
-		// Normalize: pfSense stores 'descr' but we want 'description' in JSON.
-		"$v['description'] = isset($v['descr']) ? $v['descr'] : '';" +
+		// pfSense stores the group description as 'description'; 'descr' is
+		// read only as a fallback for entries written by older provider versions.
+		"$v['description'] = isset($v['description']) ? $v['description'] : (isset($v['descr']) ? $v['descr'] : '');" +
 		// Ensure member is always an array.
 		"if (!isset($v['member'])) { $v['member'] = array(); }" +
 		"elseif (!is_array($v['member'])) { $v['member'] = array($v['member']); }" +
@@ -203,7 +204,7 @@ func (pf *Client) CreateGroup(ctx context.Context, req Group) (*Group, error) {
 	// Build group array.
 	cmd.WriteString("$group = array();")
 	cmd.WriteString(fmt.Sprintf("$group['name'] = '%s';", phpEscape(req.Name)))
-	cmd.WriteString(fmt.Sprintf("$group['descr'] = '%s';", phpEscape(req.Description)))
+	cmd.WriteString(groupDescriptionPHP(req.Description))
 	cmd.WriteString("$group['scope'] = 'local';")
 
 	// Assign GID from nextgid counter.
@@ -285,24 +286,11 @@ func (pf *Client) UpdateGroup(ctx context.Context, req Group) (*Group, error) {
 	cmd.WriteString(fmt.Sprintf("$group = config_get_path('system/group/%d');", *controlID))
 
 	// Update mutable fields.
-	cmd.WriteString(fmt.Sprintf("$group['descr'] = '%s';", phpEscape(req.Description)))
+	cmd.WriteString(groupDescriptionPHP(req.Description))
 
-	// Members: resolve usernames to UIDs via PHP.
-	if len(req.Members) > 0 {
-		cmd.WriteString("$users = config_get_path('system/user', array());")
-		cmd.WriteString("$member_uids = array();")
-
-		for _, username := range req.Members {
-			cmd.WriteString(fmt.Sprintf(
-				"foreach ($users as $u) { if ($u['name'] == '%s') { $member_uids[] = $u['uid']; break; } };",
-				phpEscape(username),
-			))
-		}
-
-		cmd.WriteString("$group['member'] = $member_uids;")
-	} else {
-		cmd.WriteString("unset($group['member']);")
-	}
+	// Members: resolve usernames to UIDs via PHP. Nil members leave the
+	// membership unchanged (for example, when it is managed on the users).
+	cmd.WriteString(groupMembersPHP(req.Members))
 
 	// Privileges.
 	if len(req.Privileges) > 0 {
@@ -342,6 +330,37 @@ func (pf *Client) UpdateGroup(ctx context.Context, req Group) (*Group, error) {
 	}
 
 	return g, nil
+}
+
+// groupDescriptionPHP sets $group's description under the key pfSense uses,
+// removing the 'descr' key that older provider versions wrote.
+func groupDescriptionPHP(description string) string {
+	return fmt.Sprintf("$group['description'] = '%s'; unset($group['descr']);", phpEscape(description))
+}
+
+// groupMembersPHP sets $group's members from usernames. Nil members leave
+// them unchanged; an empty, non-nil list removes all members.
+func groupMembersPHP(members []string) string {
+	if members == nil {
+		return ""
+	}
+
+	if len(members) == 0 {
+		return "unset($group['member']);"
+	}
+
+	var b strings.Builder
+
+	b.WriteString("$users = config_get_path('system/user', array());")
+	b.WriteString("$member_uids = array();")
+
+	for _, username := range members {
+		fmt.Fprintf(&b, "foreach ($users as $u) { if ($u['name'] == '%s') { $member_uids[] = $u['uid']; break; } };", phpEscape(username))
+	}
+
+	b.WriteString("$group['member'] = $member_uids;")
+
+	return b.String()
 }
 
 func (pf *Client) DeleteGroup(ctx context.Context, name string) error {

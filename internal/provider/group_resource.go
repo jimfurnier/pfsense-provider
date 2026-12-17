@@ -77,6 +77,7 @@ func (r *GroupResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			"members": schema.ListAttribute{
 				Description: descriptions["members"].Description,
 				Optional:    true,
+				Computed:    true,
 				ElementType: types.StringType,
 			},
 			"privileges": schema.ListAttribute{

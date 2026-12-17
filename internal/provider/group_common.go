@@ -34,7 +34,7 @@ func (GroupModel) descriptions() map[string]attrDescription {
 			Description: "Numeric group ID (auto-assigned).",
 		},
 		"members": {
-			Description: "List of usernames that are members of this group.",
+			Description: "List of usernames that are members of this group. When unset, the membership is left unchanged (for example, when managed with the users' groups).",
 		},
 		"privileges": {
 			Description: "List of privilege names assigned to the group (e.g. 'page-all' for full admin access).",
@@ -116,9 +116,11 @@ func (m GroupModel) Value(ctx context.Context, group *pfsense.Group) diag.Diagno
 		)
 	}
 
-	// Members.
+	// Members. Null or unknown (unset in the configuration) leaves the
+	// membership unchanged, so it can be managed on the users instead.
 	var memberStrings []string
-	if !m.Members.IsNull() {
+	if !m.Members.IsNull() && !m.Members.IsUnknown() {
+		memberStrings = []string{}
 		diags.Append(m.Members.ElementsAs(ctx, &memberStrings, false)...)
 	}
 

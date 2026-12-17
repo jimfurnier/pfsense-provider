@@ -57,7 +57,7 @@ func (UserModel) descriptions() map[string]attrDescription {
 			Description: "List of privilege names assigned to the user (e.g. 'page-all' for full admin access).",
 		},
 		"groups": {
-			Description: "List of group names the user belongs to (excluding the implicit 'all' group).",
+			Description: "List of group names the user belongs to (excluding the implicit 'all' group). When unset, the user's memberships are left unchanged (for example, when managed with the group's members).",
 		},
 		"custom_settings": {
 			Description: "Enable per-user GUI settings (CSS theme, dashboard columns, command history).",
@@ -247,9 +247,11 @@ func (m UserModel) Value(ctx context.Context, user *pfsense.User) diag.Diagnosti
 		user.SetPrivileges(privStrings),
 	)
 
-	// Groups.
+	// Groups. Null or unknown (unset in the configuration) leaves the
+	// memberships unchanged, so they can be managed on the groups instead.
 	var groupStrings []string
-	if !m.Groups.IsNull() {
+	if !m.Groups.IsNull() && !m.Groups.IsUnknown() {
+		groupStrings = []string{}
 		diags.Append(m.Groups.ElementsAs(ctx, &groupStrings, false)...)
 	}
 
