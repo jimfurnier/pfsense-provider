@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 )
 
 func TestAccFirewallNATOutboundResource_basic(t *testing.T) {
@@ -32,6 +33,11 @@ func TestAccFirewallNATOutboundResource_basic(t *testing.T) {
 			},
 			{
 				Config: testAccFirewallNATOutboundConfig("wan", "udp", "10.0.0.0/8", "", "any", "", "(self)", "tf-acc-test nat out updated"),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("pfsense_firewall_nat_outbound.test", plancheck.ResourceActionUpdate),
+					},
+				},
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("pfsense_firewall_nat_outbound.test", "protocol", "udp"),
 					resource.TestCheckResourceAttr("pfsense_firewall_nat_outbound.test", "source_address", "10.0.0.0/8"),

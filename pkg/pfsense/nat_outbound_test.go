@@ -295,6 +295,38 @@ func TestNATOutboundRules_GetByKeyWithDuplicateDescriptions(t *testing.T) {
 	}
 }
 
+func TestNATOutboundRules_CheckKeyChange(t *testing.T) {
+	rules := NATOutboundRules{
+		{Interface: "wan", Description: "Xbox shared remote play", SourceAddress: "192.168.5.56/32", controlID: 1},
+		{Interface: "wan", Description: "Auto created rule - LAN to WAN", SourceAddress: "192.168.5.0/24", controlID: 2},
+	}
+	xbox := NATOutboundRuleKey{"wan", "Xbox shared remote play", "192.168.5.56/32"}
+
+	tests := []struct {
+		name    string
+		newKey  NATOutboundRuleKey
+		wantErr bool
+	}{
+		{"unchanged key", xbox, false},
+		{"new source", NATOutboundRuleKey{"wan", "Xbox shared remote play", "192.168.5.80/32"}, false},
+		{"new description", NATOutboundRuleKey{"wan", "Xbox", "192.168.5.56/32"}, false},
+		{"collides with another rule", NATOutboundRuleKey{"wan", "Auto created rule - LAN to WAN", "192.168.5.0/24"}, true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := rules.CheckKeyChange(xbox, tt.newKey)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("CheckKeyChange() error = %v, wantErr %v", err, tt.wantErr)
+			}
+
+			if tt.wantErr && !errors.Is(err, ErrClientValidation) {
+				t.Errorf("CheckKeyChange() error = %v, want ErrClientValidation", err)
+			}
+		})
+	}
+}
+
 func TestParseNATOutboundRuleResponse_PresentEmptyFlags(t *testing.T) {
 	resp := natOutboundRuleResponse{
 		Interface:     "wan",

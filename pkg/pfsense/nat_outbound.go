@@ -288,6 +288,20 @@ func (rules NATOutboundRules) GetControlIDByKey(key NATOutboundRuleKey) (*int, e
 	return &r.controlID, nil
 }
 
+// CheckKeyChange reports an error when renaming the rule identified by key to
+// newKey would collide with a different rule, leaving the two indistinguishable.
+func (rules NATOutboundRules) CheckKeyChange(key NATOutboundRuleKey, newKey NATOutboundRuleKey) error {
+	if newKey == key {
+		return nil
+	}
+
+	if _, err := rules.GetByKey(newKey); err == nil {
+		return fmt.Errorf("%w, a rule with ID '%s' already exists", ErrClientValidation, newKey)
+	}
+
+	return nil
+}
+
 func parseNATOutboundRuleResponse(resp natOutboundRuleResponse) (NATOutboundRule, error) {
 	var r NATOutboundRule
 
@@ -613,7 +627,9 @@ func (pf *Client) CreateNATOutboundRule(ctx context.Context, req NATOutboundRule
 	return r, nil
 }
 
-func (pf *Client) UpdateNATOutboundRule(ctx context.Context, req NATOutboundRule) (*NATOutboundRule, error) {
+// UpdateNATOutboundRule rewrites the rule currently identified by key with req,
+// keeping its position. req may change the identifying fields.
+func (pf *Client) UpdateNATOutboundRule(ctx context.Context, key NATOutboundRuleKey, req NATOutboundRule) (*NATOutboundRule, error) {
 	defer pf.write(&pf.mutexes.NATOutbound)()
 
 	rules, err := pf.getNATOutboundRules(ctx)
@@ -621,9 +637,13 @@ func (pf *Client) UpdateNATOutboundRule(ctx context.Context, req NATOutboundRule
 		return nil, fmt.Errorf("%w NAT outbound rules, %w", ErrGetOperationFailed, err)
 	}
 
-	controlID, err := rules.GetControlIDByKey(req.Key())
+	controlID, err := rules.GetControlIDByKey(key)
 	if err != nil {
 		return nil, fmt.Errorf("%w NAT outbound rule, %w", ErrGetOperationFailed, err)
+	}
+
+	if err := rules.CheckKeyChange(key, req.Key()); err != nil {
+		return nil, fmt.Errorf("%w NAT outbound rule, %w", ErrUpdateOperationFailed, err)
 	}
 
 	special, err := pf.getSpecialNetworks(ctx)

@@ -66,9 +66,6 @@ func (r *FirewallNATOutboundRuleResource) Schema(_ context.Context, _ resource.S
 				Optional:    true,
 				Computed:    true,
 				Default:     stringdefault.StaticString("any"),
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.RequiresReplace(),
-				},
 			},
 			"source_port": schema.StringAttribute{
 				Description: FirewallNATOutboundRuleModel{}.descriptions()["source_port"].Description,
@@ -162,9 +159,6 @@ func (r *FirewallNATOutboundRuleResource) Schema(_ context.Context, _ resource.S
 				Validators: []validator.String{
 					stringvalidator.LengthBetween(1, 200),
 				},
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.RequiresReplace(),
-				},
 			},
 		},
 	}
@@ -245,6 +239,15 @@ func (r *FirewallNATOutboundRuleResource) Update(ctx context.Context, req resour
 		return
 	}
 
+	// The rule is located by its prior identity, so changing description or
+	// source_address rewrites it in place and keeps its position.
+	var state *FirewallNATOutboundRuleResourceModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	var natReq pfsense.NATOutboundRule
 	resp.Diagnostics.Append(data.Value(ctx, &natReq)...)
 
@@ -252,7 +255,7 @@ func (r *FirewallNATOutboundRuleResource) Update(ctx context.Context, req resour
 		return
 	}
 
-	rule, err := r.client.UpdateNATOutboundRule(ctx, natReq)
+	rule, err := r.client.UpdateNATOutboundRule(ctx, state.key(), natReq)
 	if addError(&resp.Diagnostics, "Error updating NAT outbound rule", err) {
 		return
 	}
