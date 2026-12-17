@@ -41,6 +41,7 @@ IPsec [Phase 1](https://docs.netgate.com/pfsense/en/latest/vpn/ipsec/configure.h
 - `gw_duplicates` (Boolean) Allow multiple phase 1 entries with the same remote gateway.
 - `ike_port` (String) Custom IKE port (default 500).
 - `mobile` (Boolean) Whether this is a mobile client tunnel.
+- `mode` (String) IKEv1 negotiation mode ('main' or 'aggressive'). Ignored by pfSense for IKEv2; '' leaves it unset.
 - `my_id_data` (String) Local identifier data.
 - `natt_port` (String) Custom NAT-T port (default 4500).
 - `peer_id_data` (String) Peer identifier data.

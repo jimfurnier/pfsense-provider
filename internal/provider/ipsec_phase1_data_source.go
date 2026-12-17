@@ -92,6 +92,10 @@ func (d *IPsecPhase1DataSource) Schema(_ context.Context, _ datasource.SchemaReq
 				Description: IPsecPhase1Model{}.descriptions()["mobike"].Description,
 				Computed:    true,
 			},
+			"mode": schema.StringAttribute{
+				Description: IPsecPhase1Model{}.descriptions()["mode"].Description,
+				Computed:    true,
+			},
 			"dpd_delay": schema.StringAttribute{
 				Description: IPsecPhase1Model{}.descriptions()["dpd_delay"].Description,
 				Computed:    true,

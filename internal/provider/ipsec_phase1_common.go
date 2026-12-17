@@ -28,6 +28,7 @@ type IPsecPhase1Model struct {
 	Description          types.String `tfsdk:"description"`
 	NATTraversal         types.String `tfsdk:"nat_traversal"`
 	Mobike               types.String `tfsdk:"mobike"`
+	Mode                 types.String `tfsdk:"mode"`
 	DPDDelay             types.String `tfsdk:"dpd_delay"`
 	DPDMaxFail           types.String `tfsdk:"dpd_max_fail"`
 	Lifetime             types.String `tfsdk:"lifetime"`
@@ -103,6 +104,9 @@ func (IPsecPhase1Model) descriptions() map[string]attrDescription {
 		},
 		"mobike": {
 			Description: "MOBIKE protocol setting (on, off).",
+		},
+		"mode": {
+			Description: "IKEv1 negotiation mode ('main' or 'aggressive'). Ignored by pfSense for IKEv2; '' leaves it unset.",
 		},
 		"dpd_delay": {
 			Description: "Dead peer detection delay in seconds.",
@@ -219,6 +223,7 @@ func (IPsecPhase1Model) AttrTypes() map[string]attr.Type {
 		"description":           types.StringType,
 		"nat_traversal":         types.StringType,
 		"mobike":                types.StringType,
+		"mode":                  types.StringType,
 		"dpd_delay":             types.StringType,
 		"dpd_max_fail":          types.StringType,
 		"lifetime":              types.StringType,
@@ -277,6 +282,7 @@ func (m *IPsecPhase1Model) Set(ctx context.Context, p1 pfsense.IPsecPhase1) diag
 	m.PeerIDData = types.StringValue(p1.PeerIDData)
 	m.NATTraversal = types.StringValue(p1.NATTraversal)
 	m.Mobike = types.StringValue(p1.Mobike)
+	m.Mode = types.StringValue(p1.Mode)
 	m.Lifetime = types.StringValue(p1.Lifetime)
 	m.Disabled = types.BoolValue(p1.Disabled)
 	m.Mobile = types.BoolValue(p1.Mobile)
@@ -365,6 +371,7 @@ func (m IPsecPhase1Model) Value(ctx context.Context, p1 *pfsense.IPsecPhase1) di
 	p1.PeerIDData = m.PeerIDData.ValueString()
 	p1.NATTraversal = m.NATTraversal.ValueString()
 	p1.Mobike = m.Mobike.ValueString()
+	p1.Mode = m.Mode.ValueString()
 	p1.Lifetime = m.Lifetime.ValueString()
 	p1.Disabled = m.Disabled.ValueBool()
 	p1.Mobile = m.Mobile.ValueBool()

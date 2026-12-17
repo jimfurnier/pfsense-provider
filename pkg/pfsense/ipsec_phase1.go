@@ -29,6 +29,33 @@ type ipsecPhase1EncryptionResponse struct {
 	Item ipsecPhase1EncryptionItems `json:"item"`
 }
 
+// UnmarshalJSON accepts an empty string, which pfSense stores for a phase 1
+// without encryption proposals (for example, an entry from an older config
+// that was never saved again).
+func (p *ipsecPhase1EncryptionResponse) UnmarshalJSON(data []byte) error {
+	var s string
+	if err := json.Unmarshal(data, &s); err == nil {
+		if s != "" {
+			return fmt.Errorf("unexpected phase1 encryption value %q", s)
+		}
+
+		*p = ipsecPhase1EncryptionResponse{}
+
+		return nil
+	}
+
+	type plain ipsecPhase1EncryptionResponse
+
+	var v plain
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+
+	*p = ipsecPhase1EncryptionResponse(v)
+
+	return nil
+}
+
 // ipsecPhase1EncryptionItems handles pfSense returning either a single object
 // or an array for the encryption items.
 type ipsecPhase1EncryptionItems []ipsecPhase1EncryptionItemResponse
@@ -66,6 +93,7 @@ type ipsecPhase1Response struct {
 	Description          string                        `json:"descr"`
 	NATTraversal         string                        `json:"nat_traversal"`
 	Mobike               string                        `json:"mobike"`
+	Mode                 string                        `json:"mode"`
 	DPDDelay             string                        `json:"dpd_delay"`
 	DPDMaxFail           string                        `json:"dpd_maxfail"`
 	Lifetime             string                        `json:"lifetime"`
@@ -118,6 +146,7 @@ type IPsecPhase1 struct {
 	Description          string
 	NATTraversal         string
 	Mobike               string
+	Mode                 string // IKEv1 negotiation mode: "main" or "aggressive"
 	DPDDelay             string
 	DPDMaxFail           string
 	Lifetime             string
@@ -184,6 +213,7 @@ func parseIPsecPhase1Response(resp ipsecPhase1Response) IPsecPhase1 {
 		Description:          resp.Description,
 		NATTraversal:         resp.NATTraversal,
 		Mobike:               resp.Mobike,
+		Mode:                 resp.Mode,
 		DPDDelay:             resp.DPDDelay,
 		DPDMaxFail:           resp.DPDMaxFail,
 		Lifetime:             resp.Lifetime,
@@ -239,6 +269,11 @@ func ipsecPhase1FormValues(p1 IPsecPhase1) url.Values {
 		"myid_data":             {p1.MyIDData},
 		"peerid_type":           {p1.PeerIDType},
 		"peerid_data":           {p1.PeerIDData},
+	}
+
+	// IKEv1 negotiation mode; pfSense ignores it for IKEv2.
+	if p1.Mode != "" {
+		values.Set("mode", p1.Mode)
 	}
 
 	// IKE ID (for updates)

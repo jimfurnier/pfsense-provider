@@ -41,6 +41,7 @@ Read-Only:
 - `lifetime` (String) SA lifetime in seconds.
 - `mobike` (String) MOBIKE protocol setting (on, off).
 - `mobile` (Boolean) Whether this is a mobile client tunnel.
+- `mode` (String) IKEv1 negotiation mode ('main' or 'aggressive'). Ignored by pfSense for IKEv2; '' leaves it unset.
 - `my_id_data` (String) Local identifier data.
 - `my_id_type` (String) Local identifier type (myaddress, fqdn, user_fqdn, dyn_dns, etc.).
 - `nat_traversal` (String) NAT traversal setting (on, force).
