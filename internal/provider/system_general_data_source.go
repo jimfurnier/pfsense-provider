@@ -140,6 +140,14 @@ func (d *SystemGeneralDataSource) Schema(_ context.Context, _ datasource.SchemaR
 				Description: SystemGeneralModel{}.descriptions()["require_state_filter"].Description,
 				Computed:    true,
 			},
+			"require_firewall_interface": schema.BoolAttribute{
+				Description: SystemGeneralModel{}.descriptions()["require_firewall_interface"].Description,
+				Computed:    true,
+			},
+			"login_message": schema.StringAttribute{
+				Description: SystemGeneralModel{}.descriptions()["login_message"].Description,
+				Computed:    true,
+			},
 			"hostname_in_menu": schema.StringAttribute{
 				Description:         SystemGeneralModel{}.descriptions()["hostname_in_menu"].Description,
 				MarkdownDescription: SystemGeneralModel{}.descriptions()["hostname_in_menu"].MarkdownDescription,

@@ -56,23 +56,32 @@ type AdvancedFirewall struct {
 	EnableBINATReflection     bool
 	EnableNATReflectionHelper bool
 	TFTPInterface             string // comma-separated interface list
+	StatePolicy               string // "if-bound", "floating", or "" for the pfSense default
+	DisableAutoFloatingStates bool
+	EnableEthernetFilter      bool
+	AllowNAT64PrefixOverride  bool
 
 	// State Timeouts (all 0 = default)
-	TCPFirstTimeout       int
-	TCPOpeningTimeout     int
-	TCPEstablishedTimeout int
-	TCPClosingTimeout     int
-	TCPFinWaitTimeout     int
-	TCPClosedTimeout      int
-	TCPTSDiffTimeout      int
-	UDPFirstTimeout       int
-	UDPSingleTimeout      int
-	UDPMultipleTimeout    int
-	ICMPFirstTimeout      int
-	ICMPErrorTimeout      int
-	OtherFirstTimeout     int
-	OtherSingleTimeout    int
-	OtherMultipleTimeout  int
+	TCPFirstTimeout        int
+	TCPOpeningTimeout      int
+	TCPEstablishedTimeout  int
+	TCPClosingTimeout      int
+	TCPFinWaitTimeout      int
+	TCPClosedTimeout       int
+	TCPTSDiffTimeout       int
+	UDPFirstTimeout        int
+	UDPSingleTimeout       int
+	UDPMultipleTimeout     int
+	ICMPFirstTimeout       int
+	ICMPErrorTimeout       int
+	OtherFirstTimeout      int
+	OtherSingleTimeout     int
+	OtherMultipleTimeout   int
+	SCTPFirstTimeout       int
+	SCTPOpeningTimeout     int
+	SCTPEstablishedTimeout int
+	SCTPClosingTimeout     int
+	SCTPClosedTimeout      int
 }
 
 func (a *AdvancedFirewall) SetOptimization(opt string) error {
@@ -175,23 +184,32 @@ type advancedFirewallResponse struct {
 	EnableBINATReflection     json.RawMessage `json:"enablebinatreflection"`
 	EnableNATReflectionHelper json.RawMessage `json:"enablenatreflectionhelper"`
 	TFTPInterface             json.RawMessage `json:"tftpinterface"`
+	StatePolicy               json.RawMessage `json:"statepolicy"`
+	DisableAutoFloatingStates json.RawMessage `json:"disable_auto_floating_states"`
+	EnableEthernetFilter      json.RawMessage `json:"enableethfilter"`
+	AllowNAT64PrefixOverride  json.RawMessage `json:"allow_nat64_prefix_override"`
 
 	// State Timeouts
-	TCPFirstTimeout       json.RawMessage `json:"tcpfirsttimeout"`
-	TCPOpeningTimeout     json.RawMessage `json:"tcpopeningtimeout"`
-	TCPEstablishedTimeout json.RawMessage `json:"tcpestablishedtimeout"`
-	TCPClosingTimeout     json.RawMessage `json:"tcpclosingtimeout"`
-	TCPFinWaitTimeout     json.RawMessage `json:"tcpfinwaittimeout"`
-	TCPClosedTimeout      json.RawMessage `json:"tcpclosedtimeout"`
-	TCPTSDiffTimeout      json.RawMessage `json:"tcptsdifftimeout"`
-	UDPFirstTimeout       json.RawMessage `json:"udpfirsttimeout"`
-	UDPSingleTimeout      json.RawMessage `json:"udpsingletimeout"`
-	UDPMultipleTimeout    json.RawMessage `json:"udpmultipletimeout"`
-	ICMPFirstTimeout      json.RawMessage `json:"icmpfirsttimeout"`
-	ICMPErrorTimeout      json.RawMessage `json:"icmperrortimeout"`
-	OtherFirstTimeout     json.RawMessage `json:"otherfirsttimeout"`
-	OtherSingleTimeout    json.RawMessage `json:"othersingletimeout"`
-	OtherMultipleTimeout  json.RawMessage `json:"othermultipletimeout"`
+	TCPFirstTimeout        json.RawMessage `json:"tcpfirsttimeout"`
+	TCPOpeningTimeout      json.RawMessage `json:"tcpopeningtimeout"`
+	TCPEstablishedTimeout  json.RawMessage `json:"tcpestablishedtimeout"`
+	TCPClosingTimeout      json.RawMessage `json:"tcpclosingtimeout"`
+	TCPFinWaitTimeout      json.RawMessage `json:"tcpfinwaittimeout"`
+	TCPClosedTimeout       json.RawMessage `json:"tcpclosedtimeout"`
+	TCPTSDiffTimeout       json.RawMessage `json:"tcptsdifftimeout"`
+	UDPFirstTimeout        json.RawMessage `json:"udpfirsttimeout"`
+	UDPSingleTimeout       json.RawMessage `json:"udpsingletimeout"`
+	UDPMultipleTimeout     json.RawMessage `json:"udpmultipletimeout"`
+	ICMPFirstTimeout       json.RawMessage `json:"icmpfirsttimeout"`
+	ICMPErrorTimeout       json.RawMessage `json:"icmperrortimeout"`
+	OtherFirstTimeout      json.RawMessage `json:"otherfirsttimeout"`
+	OtherSingleTimeout     json.RawMessage `json:"othersingletimeout"`
+	OtherMultipleTimeout   json.RawMessage `json:"othermultipletimeout"`
+	SCTPFirstTimeout       json.RawMessage `json:"sctpfirsttimeout"`
+	SCTPOpeningTimeout     json.RawMessage `json:"sctpopeningtimeout"`
+	SCTPEstablishedTimeout json.RawMessage `json:"sctpestablishedtimeout"`
+	SCTPClosingTimeout     json.RawMessage `json:"sctpclosingtimeout"`
+	SCTPClosedTimeout      json.RawMessage `json:"sctpclosedtimeout"`
 }
 
 // rawToInt parses a json.RawMessage as an integer.
@@ -289,6 +307,10 @@ func parseAdvancedFirewallResponse(resp advancedFirewallResponse) (AdvancedFirew
 	a.EnableBINATReflection = rawIsPresent(resp.EnableBINATReflection)
 	a.EnableNATReflectionHelper = rawIsPresent(resp.EnableNATReflectionHelper)
 	a.TFTPInterface = rawToString(resp.TFTPInterface)
+	a.StatePolicy = rawToString(resp.StatePolicy)
+	a.DisableAutoFloatingStates = rawIsPresent(resp.DisableAutoFloatingStates)
+	a.EnableEthernetFilter = rawIsPresent(resp.EnableEthernetFilter)
+	a.AllowNAT64PrefixOverride = rawIsPresent(resp.AllowNAT64PrefixOverride)
 
 	// State Timeouts
 	a.TCPFirstTimeout = rawToInt(resp.TCPFirstTimeout)
@@ -306,6 +328,11 @@ func parseAdvancedFirewallResponse(resp advancedFirewallResponse) (AdvancedFirew
 	a.OtherFirstTimeout = rawToInt(resp.OtherFirstTimeout)
 	a.OtherSingleTimeout = rawToInt(resp.OtherSingleTimeout)
 	a.OtherMultipleTimeout = rawToInt(resp.OtherMultipleTimeout)
+	a.SCTPFirstTimeout = rawToInt(resp.SCTPFirstTimeout)
+	a.SCTPOpeningTimeout = rawToInt(resp.SCTPOpeningTimeout)
+	a.SCTPEstablishedTimeout = rawToInt(resp.SCTPEstablishedTimeout)
+	a.SCTPClosingTimeout = rawToInt(resp.SCTPClosingTimeout)
+	a.SCTPClosedTimeout = rawToInt(resp.SCTPClosedTimeout)
 
 	return a, nil
 }
@@ -357,7 +384,16 @@ func (pf *Client) getAdvancedFirewall(ctx context.Context) (*AdvancedFirewall, e
 		"'icmperrortimeout' => isset($sys['icmperrortimeout']) ? $sys['icmperrortimeout'] : null," +
 		"'otherfirsttimeout' => isset($sys['otherfirsttimeout']) ? $sys['otherfirsttimeout'] : null," +
 		"'othersingletimeout' => isset($sys['othersingletimeout']) ? $sys['othersingletimeout'] : null," +
-		"'othermultipletimeout' => isset($sys['othermultipletimeout']) ? $sys['othermultipletimeout'] : null" +
+		"'othermultipletimeout' => isset($sys['othermultipletimeout']) ? $sys['othermultipletimeout'] : null," +
+		"'sctpfirsttimeout' => isset($sys['sctpfirsttimeout']) ? $sys['sctpfirsttimeout'] : null," +
+		"'sctpopeningtimeout' => isset($sys['sctpopeningtimeout']) ? $sys['sctpopeningtimeout'] : null," +
+		"'sctpestablishedtimeout' => isset($sys['sctpestablishedtimeout']) ? $sys['sctpestablishedtimeout'] : null," +
+		"'sctpclosingtimeout' => isset($sys['sctpclosingtimeout']) ? $sys['sctpclosingtimeout'] : null," +
+		"'sctpclosedtimeout' => isset($sys['sctpclosedtimeout']) ? $sys['sctpclosedtimeout'] : null," +
+		"'statepolicy' => isset($sys['statepolicy']) ? $sys['statepolicy'] : null," +
+		"'disable_auto_floating_states' => isset($sys['disable_auto_floating_states']) ? $sys['disable_auto_floating_states'] : null," +
+		"'enableethfilter' => isset($sys['enableethfilter']) ? $sys['enableethfilter'] : null," +
+		"'allow_nat64_prefix_override' => isset($sys['allow_nat64_prefix_override']) ? $sys['allow_nat64_prefix_override'] : null" +
 		");" +
 		"print(json_encode($out));"
 
@@ -500,6 +536,21 @@ func advancedFirewallFormValues(a AdvancedFirewall) url.Values {
 		values.Set("enablenatreflectionhelper", "yes")
 	}
 
+	// pfSense always saves the posted state policy; empty selects its default.
+	values.Set("statepolicy", a.StatePolicy)
+
+	if a.DisableAutoFloatingStates {
+		values.Set("disable_auto_floating_states", "yes")
+	}
+
+	if a.EnableEthernetFilter {
+		values.Set("enableethfilter", "yes")
+	}
+
+	if a.AllowNAT64PrefixOverride {
+		values.Set("allow_nat64_prefix_override", "yes")
+	}
+
 	if a.TFTPInterface != "" {
 		// tftpinterface is a multi-select — POST as individual values
 		interfaces := strings.Split(a.TFTPInterface, ",")
@@ -533,6 +584,11 @@ func advancedFirewallFormValues(a AdvancedFirewall) url.Values {
 	setIfPositive("otherfirsttimeout", a.OtherFirstTimeout)
 	setIfPositive("othersingletimeout", a.OtherSingleTimeout)
 	setIfPositive("othermultipletimeout", a.OtherMultipleTimeout)
+	setIfPositive("sctpfirsttimeout", a.SCTPFirstTimeout)
+	setIfPositive("sctpopeningtimeout", a.SCTPOpeningTimeout)
+	setIfPositive("sctpestablishedtimeout", a.SCTPEstablishedTimeout)
+	setIfPositive("sctpclosingtimeout", a.SCTPClosingTimeout)
+	setIfPositive("sctpclosedtimeout", a.SCTPClosedTimeout)
 
 	return values
 }

@@ -54,7 +54,9 @@ type SystemGeneral struct {
 	RowOrderDragging               bool
 	InterfacesSort                 bool
 	RequireStateFilter             bool
+	RequireFirewallInterface       bool
 	HostnameInMenu                 string
+	LoginMessage                   string
 }
 
 // DNSServerEntry represents a single DNS server with optional gateway and hostname.
@@ -129,7 +131,7 @@ func (sg *SystemGeneral) SetDashboardColumns(columns int) error {
 }
 
 func (sg *SystemGeneral) SetHostnameInMenu(value string) error {
-	valid := []string{"none", "hostname", "fqdn"}
+	valid := SystemGeneral{}.HostnameInMenuOptions()
 	for _, v := range valid {
 		if value == v {
 			sg.HostnameInMenu = value
@@ -142,7 +144,9 @@ func (sg *SystemGeneral) SetHostnameInMenu(value string) error {
 }
 
 func (SystemGeneral) HostnameInMenuOptions() []string {
-	return []string{"none", "hostname", "fqdn"}
+	// pfSense stores "hostonly" or "fqdn" in webgui/webguihostnamemenu; "none"
+	// represents the unset default.
+	return []string{"none", "hostonly", "fqdn"}
 }
 
 func (SystemGeneral) DNSLocalhostOptions() []string {
@@ -160,6 +164,11 @@ type systemGeneralResponse struct {
 	Timeservers  string          `json:"timeservers"`
 	Language     string          `json:"language"`
 	WebGUI       *webGUIResponse `json:"webgui"`
+
+	// Read separately: login_message is base64 in config, and
+	// requirefirewallinterface is stored as a PHP boolean.
+	LoginMessage             string `json:"login_message"`
+	RequireFirewallInterface string `json:"requirefirewallinterface"`
 }
 
 type webGUIResponse struct {
@@ -177,7 +186,7 @@ type webGUIResponse struct {
 	RowOrderDragging               string `json:"roworderdragging"`
 	InterfacesSort                 string `json:"interfacessort"`
 	RequireStateFilter             string `json:"requirestatefilter"`
-	HostnameInMenu                 string `json:"hostname_in_menu"`
+	HostnameInMenu                 string `json:"webguihostnamemenu"`
 }
 
 func parseSystemGeneralResponse(resp systemGeneralResponse) (SystemGeneral, error) {
@@ -239,6 +248,9 @@ func parseSystemGeneralResponse(resp systemGeneralResponse) (SystemGeneral, erro
 	if err := sg.SetLanguage(language); err != nil {
 		return sg, err
 	}
+
+	sg.LoginMessage = resp.LoginMessage
+	sg.RequireFirewallInterface = resp.RequireFirewallInterface != ""
 
 	// WebGUI settings
 	if resp.WebGUI != nil {
@@ -338,7 +350,9 @@ func (pf *Client) getSystemGeneral(ctx context.Context) (*SystemGeneral, error) 
 		"'timezone' => isset($sys['timezone']) ? $sys['timezone'] : ''," +
 		"'timeservers' => isset($sys['timeservers']) ? $sys['timeservers'] : ''," +
 		"'language' => isset($sys['language']) ? $sys['language'] : ''," +
-		"'webgui' => isset($sys['webgui']) ? $sys['webgui'] : null" +
+		"'webgui' => isset($sys['webgui']) ? $sys['webgui'] : null," +
+		"'login_message' => isset($sys['login_message']) ? base64_decode($sys['login_message']) : ''," +
+		"'requirefirewallinterface' => !empty($sys['webgui']['requirefirewallinterface']) ? 'yes' : ''" +
 		");" +
 		"print(json_encode($out));"
 
@@ -492,9 +506,16 @@ func systemGeneralFormValues(sg SystemGeneral) url.Values {
 		values.Set("requirestatefilter", "yes")
 	}
 
-	if sg.HostnameInMenu != "" && sg.HostnameInMenu != "none" {
-		values.Set("hostname_in_menu", sg.HostnameInMenu)
+	if sg.RequireFirewallInterface {
+		values.Set("requirefirewallinterface", "yes")
 	}
+
+	if sg.HostnameInMenu != "" && sg.HostnameInMenu != "none" {
+		values.Set("webguihostnamemenu", sg.HostnameInMenu)
+	}
+
+	// An empty message removes it.
+	values.Set("login_message", sg.LoginMessage)
 
 	return values
 }

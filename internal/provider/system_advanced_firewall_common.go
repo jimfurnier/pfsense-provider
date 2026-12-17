@@ -51,21 +51,30 @@ type SystemAdvancedFirewallModel struct {
 	TFTPInterface             types.String `tfsdk:"tftp_proxy_interfaces"`
 
 	// State Timeouts
-	TCPFirstTimeout       types.Int64 `tfsdk:"tcp_first_timeout"`
-	TCPOpeningTimeout     types.Int64 `tfsdk:"tcp_opening_timeout"`
-	TCPEstablishedTimeout types.Int64 `tfsdk:"tcp_established_timeout"`
-	TCPClosingTimeout     types.Int64 `tfsdk:"tcp_closing_timeout"`
-	TCPFinWaitTimeout     types.Int64 `tfsdk:"tcp_fin_wait_timeout"`
-	TCPClosedTimeout      types.Int64 `tfsdk:"tcp_closed_timeout"`
-	TCPTSDiffTimeout      types.Int64 `tfsdk:"tcp_tsdiff_timeout"`
-	UDPFirstTimeout       types.Int64 `tfsdk:"udp_first_timeout"`
-	UDPSingleTimeout      types.Int64 `tfsdk:"udp_single_timeout"`
-	UDPMultipleTimeout    types.Int64 `tfsdk:"udp_multiple_timeout"`
-	ICMPFirstTimeout      types.Int64 `tfsdk:"icmp_first_timeout"`
-	ICMPErrorTimeout      types.Int64 `tfsdk:"icmp_error_timeout"`
-	OtherFirstTimeout     types.Int64 `tfsdk:"other_first_timeout"`
-	OtherSingleTimeout    types.Int64 `tfsdk:"other_single_timeout"`
-	OtherMultipleTimeout  types.Int64 `tfsdk:"other_multiple_timeout"`
+	TCPFirstTimeout           types.Int64  `tfsdk:"tcp_first_timeout"`
+	TCPOpeningTimeout         types.Int64  `tfsdk:"tcp_opening_timeout"`
+	TCPEstablishedTimeout     types.Int64  `tfsdk:"tcp_established_timeout"`
+	TCPClosingTimeout         types.Int64  `tfsdk:"tcp_closing_timeout"`
+	TCPFinWaitTimeout         types.Int64  `tfsdk:"tcp_fin_wait_timeout"`
+	TCPClosedTimeout          types.Int64  `tfsdk:"tcp_closed_timeout"`
+	TCPTSDiffTimeout          types.Int64  `tfsdk:"tcp_tsdiff_timeout"`
+	UDPFirstTimeout           types.Int64  `tfsdk:"udp_first_timeout"`
+	UDPSingleTimeout          types.Int64  `tfsdk:"udp_single_timeout"`
+	UDPMultipleTimeout        types.Int64  `tfsdk:"udp_multiple_timeout"`
+	ICMPFirstTimeout          types.Int64  `tfsdk:"icmp_first_timeout"`
+	ICMPErrorTimeout          types.Int64  `tfsdk:"icmp_error_timeout"`
+	OtherFirstTimeout         types.Int64  `tfsdk:"other_first_timeout"`
+	OtherSingleTimeout        types.Int64  `tfsdk:"other_single_timeout"`
+	OtherMultipleTimeout      types.Int64  `tfsdk:"other_multiple_timeout"`
+	SCTPFirstTimeout          types.Int64  `tfsdk:"sctp_first_timeout"`
+	SCTPOpeningTimeout        types.Int64  `tfsdk:"sctp_opening_timeout"`
+	SCTPEstablishedTimeout    types.Int64  `tfsdk:"sctp_established_timeout"`
+	SCTPClosingTimeout        types.Int64  `tfsdk:"sctp_closing_timeout"`
+	SCTPClosedTimeout         types.Int64  `tfsdk:"sctp_closed_timeout"`
+	StatePolicy               types.String `tfsdk:"state_policy"`
+	DisableAutoFloatingStates types.Bool   `tfsdk:"disable_auto_floating_states"`
+	EnableEthernetFilter      types.Bool   `tfsdk:"enable_ethernet_filter"`
+	AllowNAT64PrefixOverride  types.Bool   `tfsdk:"allow_nat64_prefix_override"`
 }
 
 func (SystemAdvancedFirewallModel) descriptions() map[string]attrDescription {
@@ -199,6 +208,33 @@ func (SystemAdvancedFirewallModel) descriptions() map[string]attrDescription {
 		"other_multiple_timeout": {
 			Description: "State timeout in seconds for other protocol connections with multiple packets. Set to 0 for the pfSense default.",
 		},
+		"sctp_first_timeout": {
+			Description: "SCTP first state timeout in seconds. 0 uses the pfSense default.",
+		},
+		"sctp_opening_timeout": {
+			Description: "SCTP opening state timeout in seconds. 0 uses the pfSense default.",
+		},
+		"sctp_established_timeout": {
+			Description: "SCTP established state timeout in seconds. 0 uses the pfSense default.",
+		},
+		"sctp_closing_timeout": {
+			Description: "SCTP closing state timeout in seconds. 0 uses the pfSense default.",
+		},
+		"sctp_closed_timeout": {
+			Description: "SCTP closed state timeout in seconds. 0 uses the pfSense default.",
+		},
+		"state_policy": {
+			Description: "Firewall state policy: 'if-bound' (Interface Bound States), 'floating' (Floating States), or '' for the pfSense default.",
+		},
+		"disable_auto_floating_states": {
+			Description: "Disable automatic floating states for IPsec rules when using Interface Bound States. Defaults to 'false'.",
+		},
+		"enable_ethernet_filter": {
+			Description: "Enable rule-based Ethernet (layer 2) filtering (pfSense Plus). Defaults to 'false'.",
+		},
+		"allow_nat64_prefix_override": {
+			Description: "Allow overriding the NAT64 prefix (used by DNS64). Defaults to 'false'.",
+		},
 	}
 }
 
@@ -246,6 +282,15 @@ func (SystemAdvancedFirewallModel) AttrTypes() map[string]attr.Type {
 		"other_first_timeout":          types.Int64Type,
 		"other_single_timeout":         types.Int64Type,
 		"other_multiple_timeout":       types.Int64Type,
+		"sctp_first_timeout":           types.Int64Type,
+		"sctp_opening_timeout":         types.Int64Type,
+		"sctp_established_timeout":     types.Int64Type,
+		"sctp_closing_timeout":         types.Int64Type,
+		"sctp_closed_timeout":          types.Int64Type,
+		"state_policy":                 types.StringType,
+		"disable_auto_floating_states": types.BoolType,
+		"enable_ethernet_filter":       types.BoolType,
+		"allow_nat64_prefix_override":  types.BoolType,
 	}
 }
 
@@ -310,6 +355,15 @@ func (m *SystemAdvancedFirewallModel) Set(_ context.Context, a pfsense.AdvancedF
 	m.OtherFirstTimeout = types.Int64Value(int64(a.OtherFirstTimeout))
 	m.OtherSingleTimeout = types.Int64Value(int64(a.OtherSingleTimeout))
 	m.OtherMultipleTimeout = types.Int64Value(int64(a.OtherMultipleTimeout))
+	m.SCTPFirstTimeout = types.Int64Value(int64(a.SCTPFirstTimeout))
+	m.SCTPOpeningTimeout = types.Int64Value(int64(a.SCTPOpeningTimeout))
+	m.SCTPEstablishedTimeout = types.Int64Value(int64(a.SCTPEstablishedTimeout))
+	m.SCTPClosingTimeout = types.Int64Value(int64(a.SCTPClosingTimeout))
+	m.SCTPClosedTimeout = types.Int64Value(int64(a.SCTPClosedTimeout))
+	m.StatePolicy = types.StringValue(a.StatePolicy)
+	m.DisableAutoFloatingStates = types.BoolValue(a.DisableAutoFloatingStates)
+	m.EnableEthernetFilter = types.BoolValue(a.EnableEthernetFilter)
+	m.AllowNAT64PrefixOverride = types.BoolValue(a.AllowNAT64PrefixOverride)
 
 	return diags
 }
@@ -401,6 +455,15 @@ func (m SystemAdvancedFirewallModel) Value(_ context.Context, a *pfsense.Advance
 	a.OtherFirstTimeout = int(m.OtherFirstTimeout.ValueInt64())
 	a.OtherSingleTimeout = int(m.OtherSingleTimeout.ValueInt64())
 	a.OtherMultipleTimeout = int(m.OtherMultipleTimeout.ValueInt64())
+	a.SCTPFirstTimeout = int(m.SCTPFirstTimeout.ValueInt64())
+	a.SCTPOpeningTimeout = int(m.SCTPOpeningTimeout.ValueInt64())
+	a.SCTPEstablishedTimeout = int(m.SCTPEstablishedTimeout.ValueInt64())
+	a.SCTPClosingTimeout = int(m.SCTPClosingTimeout.ValueInt64())
+	a.SCTPClosedTimeout = int(m.SCTPClosedTimeout.ValueInt64())
+	a.StatePolicy = m.StatePolicy.ValueString()
+	a.DisableAutoFloatingStates = m.DisableAutoFloatingStates.ValueBool()
+	a.EnableEthernetFilter = m.EnableEthernetFilter.ValueBool()
+	a.AllowNAT64PrefixOverride = m.AllowNAT64PrefixOverride.ValueBool()
 
 	return diags
 }

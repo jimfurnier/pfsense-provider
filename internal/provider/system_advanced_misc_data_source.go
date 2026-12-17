@@ -193,6 +193,18 @@ func (d *SystemAdvancedMiscDataSource) Schema(_ context.Context, _ datasource.Sc
 				Description: descriptions["do_not_send_unique_id"].Description,
 				Computed:    true,
 			},
+			"keep_failover_states": schema.BoolAttribute{
+				Description: SystemAdvancedMiscModel{}.descriptions()["keep_failover_states"].Description,
+				Computed:    true,
+			},
+			"remove_failover_states_default": schema.StringAttribute{
+				Description: SystemAdvancedMiscModel{}.descriptions()["remove_failover_states_default"].Description,
+				Computed:    true,
+			},
+			"ipsec_mb": schema.BoolAttribute{
+				Description: SystemAdvancedMiscModel{}.descriptions()["ipsec_mb"].Description,
+				Computed:    true,
+			},
 		},
 	}
 }

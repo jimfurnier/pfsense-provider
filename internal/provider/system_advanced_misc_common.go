@@ -66,7 +66,10 @@ type SystemAdvancedMiscModel struct {
 	PHPMemoryLimit types.Int64 `tfsdk:"php_memory_limit"`
 
 	// Installation Feedback
-	DoNotSendUniqueID types.Bool `tfsdk:"do_not_send_unique_id"`
+	DoNotSendUniqueID           types.Bool   `tfsdk:"do_not_send_unique_id"`
+	KeepFailoverStates          types.Bool   `tfsdk:"keep_failover_states"`
+	RemoveFailoverStatesDefault types.String `tfsdk:"remove_failover_states_default"`
+	IPsecMB                     types.Bool   `tfsdk:"ipsec_mb"`
 }
 
 func (SystemAdvancedMiscModel) descriptions() map[string]attrDescription {
@@ -172,6 +175,15 @@ func (SystemAdvancedMiscModel) descriptions() map[string]attrDescription {
 		"do_not_send_unique_id": {
 			Description: "Do not send the pfSense unique identifier with crash reports and update checks.",
 		},
+		"keep_failover_states": {
+			Description: "Keep failover states on gateway recovery (System > Advanced > Miscellaneous). Defaults to 'false'.",
+		},
+		"remove_failover_states_default": {
+			Description: "State killing on gateway recovery (System > Advanced > Miscellaneous): 'all', 'policy', 'addrfamily', or '' for the pfSense default.",
+		},
+		"ipsec_mb": {
+			Description: "Enable IPsec Multi-Buffer (IPsec-MB) cryptographic acceleration (pfSense Plus). Defaults to 'false'.",
+		},
 	}
 }
 
@@ -208,6 +220,9 @@ func (SystemAdvancedMiscModel) AttrTypes() map[string]attr.Type {
 		"hard_disk_standby":              types.StringType,
 		"php_memory_limit":               types.Int64Type,
 		"do_not_send_unique_id":          types.BoolType,
+		"keep_failover_states":           types.BoolType,
+		"remove_failover_states_default": types.StringType,
+		"ipsec_mb":                       types.BoolType,
 	}
 }
 
@@ -293,6 +308,9 @@ func (m *SystemAdvancedMiscModel) Set(_ context.Context, a pfsense.AdvancedMisc)
 
 	// Installation Feedback
 	m.DoNotSendUniqueID = types.BoolValue(a.DoNotSendUniqueID)
+	m.KeepFailoverStates = types.BoolValue(a.KeepFailoverStates)
+	m.RemoveFailoverStatesDefault = types.StringValue(a.RemoveFailoverStatesDefault)
+	m.IPsecMB = types.BoolValue(a.IPsecMB)
 
 	return diags
 }
@@ -415,6 +433,9 @@ func (m SystemAdvancedMiscModel) Value(_ context.Context, a *pfsense.AdvancedMis
 
 	// Installation Feedback
 	a.DoNotSendUniqueID = m.DoNotSendUniqueID.ValueBool()
+	a.KeepFailoverStates = m.KeepFailoverStates.ValueBool()
+	a.RemoveFailoverStatesDefault = m.RemoveFailoverStatesDefault.ValueString()
+	a.IPsecMB = m.IPsecMB.ValueBool()
 
 	return diags
 }

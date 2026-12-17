@@ -208,6 +208,18 @@ func (r *SystemGeneralResource) Schema(_ context.Context, _ resource.SchemaReque
 				Optional:    true,
 				Default:     booldefault.StaticBool(false),
 			},
+			"require_firewall_interface": schema.BoolAttribute{
+				Description: SystemGeneralModel{}.descriptions()["require_firewall_interface"].Description,
+				Computed:    true,
+				Optional:    true,
+				Default:     booldefault.StaticBool(false),
+			},
+			"login_message": schema.StringAttribute{
+				Description: SystemGeneralModel{}.descriptions()["login_message"].Description,
+				Computed:    true,
+				Optional:    true,
+				Default:     stringdefault.StaticString(""),
+			},
 			"hostname_in_menu": schema.StringAttribute{
 				Description:         SystemGeneralModel{}.descriptions()["hostname_in_menu"].Description,
 				MarkdownDescription: SystemGeneralModel{}.descriptions()["hostname_in_menu"].MarkdownDescription,

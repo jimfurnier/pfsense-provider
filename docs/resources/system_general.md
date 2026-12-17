@@ -68,11 +68,13 @@ resource "pfsense_system_general" "dot" {
 - `dns_servers` (Attributes List) DNS server configuration (up to 4 entries). (see [below for nested schema](#nestedatt--dns_servers))
 - `domain` (String) System domain. Defaults to 'home.arpa'.
 - `hostname` (String) System hostname. Defaults to 'pfSense'.
-- `hostname_in_menu` (String) Display hostname in the menu bar. Options: `none`, `hostname`, `fqdn`. Defaults to `none`.
+- `hostname_in_menu` (String) Display hostname in the menu bar. Options: `none`, `hostonly`, `fqdn`. Defaults to `none`.
 - `interfaces_sort` (Boolean) Sort interfaces alphabetically in the navigation.
 - `language` (String) WebGUI language. Defaults to 'en_US'.
 - `login_color` (String) Login page color (hex without #). Defaults to '1e3f75'.
+- `login_message` (String) Plain-text message shown on the login page. Defaults to '' (no message).
 - `login_show_host` (Boolean) Show hostname on login page.
+- `require_firewall_interface` (Boolean) Require Firewall Interface webConfigurator option (System > General Setup). Defaults to 'false'.
 - `require_state_filter` (Boolean) Require a filter to be entered before showing results in firewall states.
 - `row_order_dragging` (Boolean) Disable dragging of table rows to reorder.
 - `status_monitoring_settings_panel` (Boolean) Show the monitoring settings panel by default.

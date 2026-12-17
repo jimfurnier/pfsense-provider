@@ -358,6 +358,66 @@ func (r *SystemAdvancedFirewallResource) Schema(_ context.Context, _ resource.Sc
 				Default:     int64default.StaticInt64(0),
 				Validators:  []validator.Int64{int64validator.AtLeast(0)},
 			},
+			"sctp_first_timeout": schema.Int64Attribute{
+				Description: SystemAdvancedFirewallModel{}.descriptions()["sctp_first_timeout"].Description,
+				Computed:    true,
+				Optional:    true,
+				Default:     int64default.StaticInt64(0),
+				Validators:  []validator.Int64{int64validator.AtLeast(0)},
+			},
+			"sctp_opening_timeout": schema.Int64Attribute{
+				Description: SystemAdvancedFirewallModel{}.descriptions()["sctp_opening_timeout"].Description,
+				Computed:    true,
+				Optional:    true,
+				Default:     int64default.StaticInt64(0),
+				Validators:  []validator.Int64{int64validator.AtLeast(0)},
+			},
+			"sctp_established_timeout": schema.Int64Attribute{
+				Description: SystemAdvancedFirewallModel{}.descriptions()["sctp_established_timeout"].Description,
+				Computed:    true,
+				Optional:    true,
+				Default:     int64default.StaticInt64(0),
+				Validators:  []validator.Int64{int64validator.AtLeast(0)},
+			},
+			"sctp_closing_timeout": schema.Int64Attribute{
+				Description: SystemAdvancedFirewallModel{}.descriptions()["sctp_closing_timeout"].Description,
+				Computed:    true,
+				Optional:    true,
+				Default:     int64default.StaticInt64(0),
+				Validators:  []validator.Int64{int64validator.AtLeast(0)},
+			},
+			"sctp_closed_timeout": schema.Int64Attribute{
+				Description: SystemAdvancedFirewallModel{}.descriptions()["sctp_closed_timeout"].Description,
+				Computed:    true,
+				Optional:    true,
+				Default:     int64default.StaticInt64(0),
+				Validators:  []validator.Int64{int64validator.AtLeast(0)},
+			},
+			"state_policy": schema.StringAttribute{
+				Description: SystemAdvancedFirewallModel{}.descriptions()["state_policy"].Description,
+				Computed:    true,
+				Optional:    true,
+				Default:     stringdefault.StaticString(""),
+				Validators:  []validator.String{stringvalidator.OneOf("", "if-bound", "floating")},
+			},
+			"disable_auto_floating_states": schema.BoolAttribute{
+				Description: SystemAdvancedFirewallModel{}.descriptions()["disable_auto_floating_states"].Description,
+				Computed:    true,
+				Optional:    true,
+				Default:     booldefault.StaticBool(false),
+			},
+			"enable_ethernet_filter": schema.BoolAttribute{
+				Description: SystemAdvancedFirewallModel{}.descriptions()["enable_ethernet_filter"].Description,
+				Computed:    true,
+				Optional:    true,
+				Default:     booldefault.StaticBool(false),
+			},
+			"allow_nat64_prefix_override": schema.BoolAttribute{
+				Description: SystemAdvancedFirewallModel{}.descriptions()["allow_nat64_prefix_override"].Description,
+				Computed:    true,
+				Optional:    true,
+				Default:     booldefault.StaticBool(false),
+			},
 
 			// Apply
 			"apply": schema.BoolAttribute{

@@ -70,6 +70,10 @@ type AdvancedMisc struct {
 
 	// Installation Feedback
 	DoNotSendUniqueID bool
+
+	KeepFailoverStates          bool
+	RemoveFailoverStatesDefault string // "", "all", "policy", or "addrfamily"
+	IPsecMB                     bool   // pfSense Plus IPsec-MB acceleration
 }
 
 func (a *AdvancedMisc) SetPowerdACMode(mode string) error {
@@ -115,7 +119,7 @@ func (a *AdvancedMisc) SetCryptoHardware(module string) error {
 }
 
 func (AdvancedMisc) CryptoHardwareOptions() []string {
-	return []string{"", "aesni", "cryptodev", "aesni_cryptodev"}
+	return []string{"", "aesni", "cryptodev", "aesni_cryptodev", "qat"}
 }
 
 func (a *AdvancedMisc) SetThermalHardware(module string) error {
@@ -183,10 +187,9 @@ func (a *AdvancedMisc) SetHardDiskStandby(code string) error {
 }
 
 func (AdvancedMisc) HardDiskStandbyOptions() []string {
-	// "" = always on, then values correspond to time periods:
-	// 6=0.5min, 12=1min, 24=2min, 36=3min, 48=4min, 60=5min,
-	// 90=7.5min, 120=10min, 180=15min, 240=20min, 241=30min, 242=60min
-	return []string{"", "6", "12", "24", "36", "48", "60", "90", "120", "180", "240", "241", "242"}
+	// "" = always on; other values are the standby time in minutes, as listed
+	// by the Hard disk standby time select on pfSense 26.07.
+	return []string{"", "0.5", "1", "2", "3", "4", "5", "7.5", "10", "15", "20", "30", "60"}
 }
 
 // advancedMiscResponse is the JSON shape returned by the PHP read command.
@@ -245,6 +248,10 @@ type advancedMiscResponse struct {
 
 	// Installation Feedback
 	DoNotSendUniqueID json.RawMessage `json:"do_not_send_uniqueid"`
+
+	KeepFailoverStates          json.RawMessage `json:"keep_failover_states"`
+	RemoveFailoverStatesDefault json.RawMessage `json:"remove_failover_states_default"`
+	IPsecMB                     json.RawMessage `json:"ipsec_mb"`
 }
 
 func parseAdvancedMiscResponse(resp advancedMiscResponse) (AdvancedMisc, error) {
@@ -345,6 +352,9 @@ func parseAdvancedMiscResponse(resp advancedMiscResponse) (AdvancedMisc, error) 
 
 	// Installation Feedback
 	a.DoNotSendUniqueID = rawIsPresent(resp.DoNotSendUniqueID)
+	a.KeepFailoverStates = rawIsPresent(resp.KeepFailoverStates)
+	a.RemoveFailoverStatesDefault = rawToString(resp.RemoveFailoverStatesDefault)
+	a.IPsecMB = rawIsPresent(resp.IPsecMB)
 
 	return a, nil
 }
@@ -382,7 +392,10 @@ func (pf *Client) getAdvancedMisc(ctx context.Context) (*AdvancedMisc, error) {
 		"'captiveportalbackup' => isset($sys['captiveportalbackup']) ? $sys['captiveportalbackup'] : null," +
 		"'harddiskstandby' => isset($sys['harddiskstandby']) ? $sys['harddiskstandby'] : null," +
 		"'php_memory_limit' => isset($sys['php_memory_limit']) ? $sys['php_memory_limit'] : null," +
-		"'do_not_send_uniqueid' => isset($sys['do_not_send_uniqueid']) ? $sys['do_not_send_uniqueid'] : null" +
+		"'do_not_send_uniqueid' => isset($sys['do_not_send_uniqueid']) ? $sys['do_not_send_uniqueid'] : null," +
+		"'keep_failover_states' => isset($sys['keep_failover_states']) ? $sys['keep_failover_states'] : null," +
+		"'remove_failover_states_default' => isset($sys['remove_failover_states_default']) ? $sys['remove_failover_states_default'] : null," +
+		"'ipsec_mb' => isset($sys['ipsec_mb']) ? $sys['ipsec_mb'] : null" +
 		");" +
 		"print(json_encode($out));"
 
@@ -524,6 +537,18 @@ func advancedMiscFormValues(a AdvancedMisc) url.Values {
 	// Installation Feedback
 	if a.DoNotSendUniqueID {
 		values.Set("do_not_send_uniqueid", "yes")
+	}
+
+	if a.KeepFailoverStates {
+		values.Set("keep_failover_states", "yes")
+	}
+
+	if a.RemoveFailoverStatesDefault != "" {
+		values.Set("remove_failover_states_default", a.RemoveFailoverStatesDefault)
+	}
+
+	if a.IPsecMB {
+		values.Set("ipsec_mb", "yes")
 	}
 
 	return values

@@ -22,15 +22,17 @@ data "pfsense_system_advanced_misc" "example" {}
 ### Read-Only
 
 - `captive_portal_backup_interval` (Number) Captive portal data backup interval in hours (0-24). Set to 0 to disable periodic captive portal backup. Only applicable when use_mfs_tmpvar is true.
-- `crypto_hardware` (String) Cryptographic hardware acceleration module. Options: ``, `aesni`, `cryptodev`, `aesni_cryptodev`. Empty string means no acceleration.
+- `crypto_hardware` (String) Cryptographic hardware acceleration module. Options: ``, `aesni`, `cryptodev`, `aesni_cryptodev`, `qat`. Empty string means no acceleration.
 - `dhcp_backup_interval` (Number) DHCP leases backup interval in hours (0-24). Set to 0 to disable periodic DHCP backup. Only applicable when use_mfs_tmpvar is true.
 - `do_not_send_unique_id` (Boolean) Do not send the pfSense unique identifier with crash reports and update checks.
 - `dpinger_dont_add_static_routes` (Boolean) Do not add static routes for gateway monitor addresses. By default, static routes are added to ensure gateway monitoring traffic uses the correct interface.
 - `gw_down_kill_states` (String) Flush states when a gateway goes down. Options: ``, `none`, `down`, `all`. Empty string means no action.
-- `hard_disk_standby` (String) Hard disk standby time. Options: ``, `6`, `12`, `24`, `36`, `48`, `60`, `90`, `120`, `180`, `240`, `241`, `242`. Empty string means 'Always On' (no standby).
+- `hard_disk_standby` (String) Hard disk standby time. Options: ``, `0.5`, `1`, `2`, `3`, `4`, `5`, `7.5`, `10`, `15`, `20`, `30`, `60`. Empty string means 'Always On' (no standby).
 - `hwpstate` (String) Intel Speed Shift Technology (HWP) state. This field is hardware-dependent and may not be available on all systems. Values are 'enabled' or 'disabled', empty if unsupported.
 - `hwpstate_control_level` (String) Intel Speed Shift control level. '0' for per-core control, '1' for per-package control. Only applicable when hwpstate is 'enabled'.
 - `hwpstate_epp` (Number) Intel Speed Shift Energy/Performance Preference (0-100). 0 is maximum performance, 100 is maximum energy savings. -1 indicates unsupported/not configured.
+- `ipsec_mb` (Boolean) Enable IPsec Multi-Buffer (IPsec-MB) cryptographic acceleration (pfSense Plus). Defaults to 'false'.
+- `keep_failover_states` (Boolean) Keep failover states on gateway recovery (System > Advanced > Miscellaneous). Defaults to 'false'.
 - `lb_use_sticky` (Boolean) Use sticky connections for load balancer. Successive connections from the same source will be redirected to the same web server.
 - `logs_backup_interval` (Number) Log files backup interval in hours (0-24). Set to 0 to disable periodic log backup. Only applicable when use_mfs_tmpvar is true.
 - `mds_disable` (String) Microarchitectural Data Sampling (MDS) mitigation mode. Options: ``, `0`, `1`, `2`, `3`. Empty string uses system default.
@@ -44,6 +46,7 @@ data "pfsense_system_advanced_misc" "example" {}
 - `proxy_url` (String) Proxy URL or hostname for the system to use when making outbound HTTP/HTTPS requests (e.g., for package manager, update checks).
 - `proxy_user` (String) Proxy authentication username. Only applicable when proxy_url is set.
 - `pti_disabled` (Boolean) Disable kernel Page Table Isolation (PTI). PTI is a mitigation for Meltdown (CVE-2017-5754). Disabling may improve performance but reduces security.
+- `remove_failover_states_default` (String) State killing on gateway recovery (System > Advanced > Miscellaneous): 'all', 'policy', 'addrfamily', or '' for the pfSense default.
 - `rrd_backup_interval` (Number) RRD data backup interval in hours (0-24). Set to 0 to disable periodic RRD backup. Only applicable when use_mfs_tmpvar is true.
 - `schedule_states` (Boolean) Do not kill connections when a schedule expires. By default, when a schedule expires, connections permitted by that schedule are killed.
 - `skip_rules_gw_down` (Boolean) Do not create rules when gateway is down. By default, when a rule has a specific gateway, the rule is created and traffic is sent to the default gateway. This option overrides that behavior.

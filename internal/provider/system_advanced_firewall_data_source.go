@@ -219,6 +219,42 @@ func (d *SystemAdvancedFirewallDataSource) Schema(_ context.Context, _ datasourc
 				Description: descriptions["other_multiple_timeout"].Description,
 				Computed:    true,
 			},
+			"sctp_first_timeout": schema.Int64Attribute{
+				Description: SystemAdvancedFirewallModel{}.descriptions()["sctp_first_timeout"].Description,
+				Computed:    true,
+			},
+			"sctp_opening_timeout": schema.Int64Attribute{
+				Description: SystemAdvancedFirewallModel{}.descriptions()["sctp_opening_timeout"].Description,
+				Computed:    true,
+			},
+			"sctp_established_timeout": schema.Int64Attribute{
+				Description: SystemAdvancedFirewallModel{}.descriptions()["sctp_established_timeout"].Description,
+				Computed:    true,
+			},
+			"sctp_closing_timeout": schema.Int64Attribute{
+				Description: SystemAdvancedFirewallModel{}.descriptions()["sctp_closing_timeout"].Description,
+				Computed:    true,
+			},
+			"sctp_closed_timeout": schema.Int64Attribute{
+				Description: SystemAdvancedFirewallModel{}.descriptions()["sctp_closed_timeout"].Description,
+				Computed:    true,
+			},
+			"state_policy": schema.StringAttribute{
+				Description: SystemAdvancedFirewallModel{}.descriptions()["state_policy"].Description,
+				Computed:    true,
+			},
+			"disable_auto_floating_states": schema.BoolAttribute{
+				Description: SystemAdvancedFirewallModel{}.descriptions()["disable_auto_floating_states"].Description,
+				Computed:    true,
+			},
+			"enable_ethernet_filter": schema.BoolAttribute{
+				Description: SystemAdvancedFirewallModel{}.descriptions()["enable_ethernet_filter"].Description,
+				Computed:    true,
+			},
+			"allow_nat64_prefix_override": schema.BoolAttribute{
+				Description: SystemAdvancedFirewallModel{}.descriptions()["allow_nat64_prefix_override"].Description,
+				Computed:    true,
+			},
 		},
 	}
 }

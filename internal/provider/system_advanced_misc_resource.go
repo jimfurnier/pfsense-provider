@@ -296,6 +296,25 @@ func (r *SystemAdvancedMiscResource) Schema(_ context.Context, _ resource.Schema
 				Optional:    true,
 				Default:     booldefault.StaticBool(false),
 			},
+			"keep_failover_states": schema.BoolAttribute{
+				Description: SystemAdvancedMiscModel{}.descriptions()["keep_failover_states"].Description,
+				Computed:    true,
+				Optional:    true,
+				Default:     booldefault.StaticBool(false),
+			},
+			"remove_failover_states_default": schema.StringAttribute{
+				Description: SystemAdvancedMiscModel{}.descriptions()["remove_failover_states_default"].Description,
+				Computed:    true,
+				Optional:    true,
+				Default:     stringdefault.StaticString(""),
+				Validators:  []validator.String{stringvalidator.OneOf("", "all", "policy", "addrfamily")},
+			},
+			"ipsec_mb": schema.BoolAttribute{
+				Description: SystemAdvancedMiscModel{}.descriptions()["ipsec_mb"].Description,
+				Computed:    true,
+				Optional:    true,
+				Default:     booldefault.StaticBool(false),
+			},
 
 			// Apply
 			"apply": schema.BoolAttribute{

@@ -68,6 +68,8 @@ type SystemGeneralModel struct {
 	RowOrderDragging               types.Bool   `tfsdk:"row_order_dragging"`
 	InterfacesSort                 types.Bool   `tfsdk:"interfaces_sort"`
 	RequireStateFilter             types.Bool   `tfsdk:"require_state_filter"`
+	RequireFirewallInterface       types.Bool   `tfsdk:"require_firewall_interface"`
+	LoginMessage                   types.String `tfsdk:"login_message"`
 	HostnameInMenu                 types.String `tfsdk:"hostname_in_menu"`
 }
 
@@ -140,6 +142,12 @@ func (SystemGeneralModel) descriptions() map[string]attrDescription {
 		"require_state_filter": {
 			Description: "Require a filter to be entered before showing results in firewall states.",
 		},
+		"require_firewall_interface": {
+			Description: "Require Firewall Interface webConfigurator option (System > General Setup). Defaults to 'false'.",
+		},
+		"login_message": {
+			Description: "Plain-text message shown on the login page. Defaults to '' (no message).",
+		},
 		"hostname_in_menu": {
 			Description:         fmt.Sprintf("Display hostname in the menu bar. Options: %s. Defaults to '%s'.", wrapElementsJoin(pfsense.SystemGeneral{}.HostnameInMenuOptions(), "'"), pfsense.DefaultSystemHostnameInMenu),
 			MarkdownDescription: fmt.Sprintf("Display hostname in the menu bar. Options: %s. Defaults to `%s`.", wrapElementsJoin(pfsense.SystemGeneral{}.HostnameInMenuOptions(), "`"), pfsense.DefaultSystemHostnameInMenu),
@@ -171,6 +179,8 @@ func (SystemGeneralModel) AttrTypes() map[string]attr.Type {
 		"row_order_dragging":                types.BoolType,
 		"interfaces_sort":                   types.BoolType,
 		"require_state_filter":              types.BoolType,
+		"require_firewall_interface":        types.BoolType,
+		"login_message":                     types.StringType,
 		"hostname_in_menu":                  types.StringType,
 	}
 }
@@ -238,6 +248,8 @@ func (m *SystemGeneralModel) Set(ctx context.Context, sg pfsense.SystemGeneral) 
 	m.RowOrderDragging = types.BoolValue(sg.RowOrderDragging)
 	m.InterfacesSort = types.BoolValue(sg.InterfacesSort)
 	m.RequireStateFilter = types.BoolValue(sg.RequireStateFilter)
+	m.RequireFirewallInterface = types.BoolValue(sg.RequireFirewallInterface)
+	m.LoginMessage = types.StringValue(sg.LoginMessage)
 	m.HostnameInMenu = types.StringValue(sg.HostnameInMenu)
 
 	return diags
@@ -336,6 +348,8 @@ func (m SystemGeneralModel) Value(ctx context.Context, sg *pfsense.SystemGeneral
 	sg.RowOrderDragging = m.RowOrderDragging.ValueBool()
 	sg.InterfacesSort = m.InterfacesSort.ValueBool()
 	sg.RequireStateFilter = m.RequireStateFilter.ValueBool()
+	sg.RequireFirewallInterface = m.RequireFirewallInterface.ValueBool()
+	sg.LoginMessage = m.LoginMessage.ValueString()
 
 	addPathError(
 		&diags,
