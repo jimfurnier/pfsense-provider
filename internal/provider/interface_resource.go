@@ -59,9 +59,6 @@ func (r *InterfaceResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"port": schema.StringAttribute{
 				Description: InterfaceModel{}.descriptions()["port"].Description,
 				Required:    true,
-				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.RequiresReplace(),
-				},
 				Validators: []validator.String{
 					stringvalidator.LengthAtLeast(1),
 				},

@@ -5,6 +5,7 @@ package provider_test
 
 import (
 	"context"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -327,5 +328,201 @@ func TestInterfaceResourceUpdate_EnablingApplyAppliesPendingChanges(t *testing.T
 
 	if !resp.State.Raw.Equal(plan) {
 		t.Fatalf("expected state to match the plan, got %v", resp.State.Raw)
+	}
+}
+
+func TestInterfaceResourceSchema_PortChangeDoesNotForceReplacement(t *testing.T) {
+	s := interfaceResourceSchema(t)
+
+	port, ok := s.Attributes["port"].(schema.StringAttribute)
+	if !ok {
+		t.Fatal("expected port to be a string attribute")
+	}
+
+	// Replacing an interface makes logical_name unknown, which cascades replacements into every
+	// resource that references it, and wan/lan cannot be deleted at all.
+	if len(port.PlanModifiers) != 0 {
+		t.Fatalf("expected port to update in place, got plan modifiers %v", port.PlanModifiers)
+	}
+}
+
+// fakePfSenseInterfaces serves a single interface whose port switches to newPort once pfSense
+// receives the update command. It records every PHP command it receives.
+func fakePfSenseInterfaces(t *testing.T, logicalName, oldPort, newPort string) (*pfsense.Client, *[]string) {
+	t.Helper()
+
+	var (
+		mu       sync.Mutex
+		commands []string
+		updated  bool
+	)
+
+	interfacesJSON := func(port string) string {
+		return `[{"_logical_name":"` + logicalName + `","if":"` + port + `","descr":"WAN_Frog","enable":"","ipaddr":"dhcp","blockpriv":"","blockbogons":""}]`
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		result := "0"
+
+		if r.Method == http.MethodPost && r.URL.Path == "/diag_command.php" {
+			if err := r.ParseForm(); err != nil {
+				t.Errorf("unable to parse form: %v", err)
+			}
+
+			command := r.PostForm.Get("txtPHPCommand")
+
+			mu.Lock()
+			commands = append(commands, command)
+
+			switch {
+			case strings.Contains(command, "config_get_path('interfaces'"):
+				if updated {
+					result = interfacesJSON(newPort)
+				} else {
+					result = interfacesJSON(oldPort)
+				}
+			case strings.Contains(command, "write_config("):
+				updated = true
+				result = "true"
+			}
+			mu.Unlock()
+		}
+
+		_, _ = w.Write([]byte(`<html><head><script>var csrfMagicName = "__csrf_magic"; var csrfMagicToken = "token";</script></head>` +
+			`<body><pre>` + html.EscapeString(result) + `</pre></body></html>`))
+	}))
+	t.Cleanup(server.Close)
+
+	serverURL, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatalf("unable to parse server URL: %v", err)
+	}
+
+	client, err := pfsense.NewClient(context.Background(), &pfsense.Options{URL: serverURL, Password: "password"})
+	if err != nil {
+		t.Fatalf("unable to create client: %v", err)
+	}
+
+	return client, &commands
+}
+
+func TestInterfaceResourceUpdate_WANPortChangeUpdatesInPlace(t *testing.T) {
+	s := interfaceResourceSchema(t)
+	values := map[string]tftypes.Value{
+		"logical_name":  knownString("wan"),
+		"port":          knownString("ix0"),
+		"description":   knownString("WAN_Frog"),
+		"enabled":       tftypes.NewValue(tftypes.Bool, true),
+		"ipv4_type":     knownString("dhcp"),
+		"ipv6_type":     knownString("none"),
+		"block_private": tftypes.NewValue(tftypes.Bool, true),
+		"block_bogons":  tftypes.NewValue(tftypes.Bool, true),
+		"apply":         tftypes.NewValue(tftypes.Bool, true),
+	}
+	state := interfaceResourceValue(t, s, values)
+
+	values["port"] = knownString("ix1.901")
+	plan := interfaceResourceValue(t, s, values)
+
+	client, commands := fakePfSenseInterfaces(t, "wan", "ix0", "ix1.901")
+
+	r, ok := provider.NewInterfaceResource().(resource.ResourceWithConfigure)
+	if !ok {
+		t.Fatal("expected the interface resource to accept configuration")
+	}
+
+	r.Configure(context.Background(), resource.ConfigureRequest{ProviderData: client}, &resource.ConfigureResponse{})
+
+	req := resource.UpdateRequest{
+		Plan:  tfsdk.Plan{Schema: s, Raw: plan},
+		State: tfsdk.State{Schema: s, Raw: state},
+	}
+	resp := &resource.UpdateResponse{
+		State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)},
+	}
+
+	r.Update(context.Background(), req, resp)
+
+	if resp.Diagnostics.HasError() || resp.Diagnostics.WarningsCount() > 0 {
+		t.Fatalf("expected no diagnostics, got %v", resp.Diagnostics)
+	}
+
+	var update string
+
+	for _, command := range *commands {
+		if strings.Contains(command, "write_config(") {
+			update = command
+		}
+	}
+
+	if update == "" {
+		t.Fatalf("expected an update command, got %q", *commands)
+	}
+
+	bringDown := strings.Index(update, "interface_bring_down('wan')")
+	setConfig := strings.Index(update, "config_set_path('interfaces/wan'")
+
+	if bringDown < 0 || bringDown > setConfig {
+		t.Fatalf("expected the old port to be brought down before the config is written, got %q", update)
+	}
+
+	if !strings.Contains(update, "$ifcfg['if'] = 'ix1.901';") {
+		t.Fatalf("expected the new port to be written, got %q", update)
+	}
+
+	var logicalName, port types.String
+	resp.Diagnostics.Append(resp.State.GetAttribute(context.Background(), path.Root("logical_name"), &logicalName)...)
+	resp.Diagnostics.Append(resp.State.GetAttribute(context.Background(), path.Root("port"), &port)...)
+
+	if logicalName.ValueString() != "wan" || port.ValueString() != "ix1.901" {
+		t.Fatalf("expected wan on ix1.901 in state, got %s on %s", logicalName, port)
+	}
+}
+
+func TestInterfaceResourceUpdate_UnchangedPortDoesNotBringInterfaceDown(t *testing.T) {
+	s := interfaceResourceSchema(t)
+	values := map[string]tftypes.Value{
+		"logical_name":  knownString("wan"),
+		"port":          knownString("ix1.901"),
+		"description":   knownString("WAN_Frog"),
+		"enabled":       tftypes.NewValue(tftypes.Bool, true),
+		"ipv4_type":     knownString("dhcp"),
+		"ipv6_type":     knownString("none"),
+		"block_private": tftypes.NewValue(tftypes.Bool, true),
+		"block_bogons":  tftypes.NewValue(tftypes.Bool, true),
+		"apply":         tftypes.NewValue(tftypes.Bool, false),
+	}
+	state := interfaceResourceValue(t, s, values)
+
+	values["description"] = knownString("WAN_Frog_Renamed")
+	plan := interfaceResourceValue(t, s, values)
+
+	client, commands := fakePfSenseInterfaces(t, "wan", "ix1.901", "ix1.901")
+
+	r, ok := provider.NewInterfaceResource().(resource.ResourceWithConfigure)
+	if !ok {
+		t.Fatal("expected the interface resource to accept configuration")
+	}
+
+	r.Configure(context.Background(), resource.ConfigureRequest{ProviderData: client}, &resource.ConfigureResponse{})
+
+	req := resource.UpdateRequest{
+		Plan:  tfsdk.Plan{Schema: s, Raw: plan},
+		State: tfsdk.State{Schema: s, Raw: state},
+	}
+	resp := &resource.UpdateResponse{
+		State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)},
+	}
+
+	r.Update(context.Background(), req, resp)
+
+	if resp.Diagnostics.HasError() {
+		t.Fatalf("expected no errors, got %v", resp.Diagnostics)
+	}
+
+	for _, command := range *commands {
+		if strings.Contains(command, "interface_bring_down(") {
+			t.Fatalf("expected no bring down without a port change, got %q", command)
+		}
 	}
 }

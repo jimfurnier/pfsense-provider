@@ -493,15 +493,16 @@ func (pf *Client) UpdateInterface(ctx context.Context, req Interface) (*Interfac
 		return nil, fmt.Errorf("%w interface, %w", ErrGetOperationFailed, err)
 	}
 
-	// Protect critical system interfaces from destructive changes.
-	if req.LogicalName == "wan" || req.LogicalName == "lan" {
-		if !req.Enabled && existing.Enabled {
-			return nil, fmt.Errorf("%w interface, cannot disable system interface '%s'", ErrUpdateOperationFailed, req.LogicalName)
-		}
+	// Protect critical system interfaces from being disabled.
+	if (req.LogicalName == "wan" || req.LogicalName == "lan") && !req.Enabled && existing.Enabled {
+		return nil, fmt.Errorf("%w interface, cannot disable system interface '%s'", ErrUpdateOperationFailed, req.LogicalName)
+	}
 
-		if req.If != existing.If {
-			return nil, fmt.Errorf("%w interface, cannot change the port of system interface '%s' (from '%s' to '%s')", ErrUpdateOperationFailed, req.LogicalName, existing.If, req.If)
-		}
+	// When the port changes, bring the old port down while the config still points at it,
+	// so its addresses and DHCP client do not linger after the reassignment.
+	bringDownOldPort := ""
+	if req.If != existing.If {
+		bringDownOldPort = fmt.Sprintf("interface_bring_down('%s');", phpEscape(req.LogicalName))
 	}
 
 	// Check for duplicate port assignment (skip self).
@@ -514,6 +515,7 @@ func (pf *Client) UpdateInterface(ctx context.Context, req Interface) (*Interfac
 	command := fmt.Sprintf(
 		"require_once('interfaces.inc');"+
 			"require_once('filter.inc');"+
+			"%s"+ // bring down old port
 			"$ifcfg = array();"+
 			"$ifcfg['if'] = '%s';"+
 			"$ifcfg['descr'] = '%s';"+
@@ -532,6 +534,7 @@ func (pf *Client) UpdateInterface(ctx context.Context, req Interface) (*Interfac
 			"config_set_path('interfaces/%s', $ifcfg);"+
 			"write_config('Terraform: updated interface %s');"+
 			"print(json_encode(true));",
+		bringDownOldPort,
 		phpEscape(req.If),
 		phpEscape(req.Description),
 		phpBoolField("enable", req.Enabled),
